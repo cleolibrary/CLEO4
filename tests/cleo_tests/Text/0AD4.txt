@@ -87,7 +87,7 @@ function tests
         11@ = read_int_from_ini_file {path} "cleo:\.cleo_config.ini" {section} "Plugins" {key} "StrictValidation"
         assert_result_true() // the key is always present in the generated config
 
-        if 11@ == 1
+        if 11@ <> 0
         then
             assert_eq(3@, 0x99999999) // unchanged - 1@s holds exactly 8 bytes ("first_ve")
         else
@@ -99,7 +99,7 @@ function tests
         assert_eq(6@, 0x5F797265) // "ery_"
         assert_eq(7@, 0x676E6F6C) // "long"
 
-        if 11@ == 1
+        if 11@ <> 0
         then
             assert_eq(8@, 0xEEEEEEEE) // unchanged - 4@v holds exactly 16 bytes ("second_very_long")
         else

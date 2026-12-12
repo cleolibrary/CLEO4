@@ -23,9 +23,23 @@ namespace CLEO
         return CLEO_GetScriptVersion(script) < CLEO_VER_5;
     }
 
+    // "Plugins\StrictValidation" config value:
+    //   0 - never validate (legacy .cs4-like behavior)
+    //   1 - always validate
+    //   2 - validate only scripts with debug mode enabled (debug_on opcode, or "General\DebugMode" config)
     static bool IsStrictValidation(CLEO::CRunningScript* script)
     {
-        return (CLEO_GetConfigInt("StrictValidation", 0) == 1) && !IsLegacyScript(script);
+        if (script == nullptr || IsLegacyScript(script)) return false;
+
+        switch (CLEO_GetConfigInt("StrictValidation", 2))
+        {
+        case 1:
+            return true;
+        case 2:
+            return CLEO_GetScriptDebugMode(script) != 0;
+        default:
+            return false; // 0, or unknown value
+        }
     }
 
     static std::string StringPrintfV(const char* format, va_list args)
