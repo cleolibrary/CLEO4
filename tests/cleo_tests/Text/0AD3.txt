@@ -12,6 +12,11 @@ function tests
     it("should create long text", test4)
     it("should support uppercase", test5)
     it("should support length modifiers", test6)
+    it("should format mixed int and string tokens", test7)
+    it("should ignore extra values", test8)
+    it("should substitute an invalid text argument", test9)
+    it_cs5("should warn about extra values", test10_extra_values)
+    it("should name the output argument when the buffer is invalid", test11_invalid_buffer)
     return
 
     function test1
@@ -149,4 +154,49 @@ function tests
         assert_eqs(0@v, "56")
 
     end
+
+    function test7
+        string_format {buffer} 0@v {format} "n=%d s=%s" {args} 42 "abc"
+        assert_eqs(0@v, "n=42 s=abc")
+
+        string_format {buffer} 0@v {format} "%s|%d" {args} "abc" 42
+        assert_eqs(0@v, "abc|42")
+
+        string_format {buffer} 0@v {format} "%d%d%s" {args} 1 2 "x"
+        assert_eqs(0@v, "12x")
+
+        string_format {buffer} 0@v {format} "%s %d %s" {args} "a" 5 "b"
+        assert_eqs(0@v, "a 5 b")
+    end
+
+    function test8
+        string_format {buffer} 0@v {format} "%d" {args} 7 8 9
+        assert_eqs(0@v, "7")
+
+        string_format {buffer} 0@v {format} "int %d" {args} 7 8
+        assert_eqs(0@v, "int 7")
+    end
+
+    // %s takes a text address, so a number is not a type error: an address below
+    // 0x10000 is rejected and substituted with (INVALID_STR) instead of suspending
+    function test9
+        string_format {buffer} 0@v {format} "%s" {args} 0
+        assert_eqs(0@v, "(INVALID_STR)")
+    end
+
+    // CS5 only: CLEO suppresses log lines for scripts running in CS4 compatibility mode
+    function test10_extra_values
+        string_format {buffer} 0@v {format} "%d" {args} 7 8 9
+        assert_eqs(0@v, "7")
+        assert_cleo_log("Too many arguments for format string")
+    end
+
+    // Error message should contain the output param name
+    function test11_invalid_buffer
+        assert_suspend_msg(@invalid_buffer, "Invalid '0x0' target pointer of output string argument #1 \"result\"")
+    end
 end
+
+:invalid_buffer
+string_format {buffer} 0x10 {format} "x" {args}
+assert(false) // unreachable

@@ -14,8 +14,8 @@
 
 namespace CLEO
 {
-    // WakeTime value that parks a script forever.
-    // Set by TrySuspendScript and preserved across save/load
+    // WakeTime value that parks a script forever. CScriptEngine::HOOK_ProcessScript skips such a script.
+    // Set by TrySuspendScript and preserved across save/load.
     constexpr DWORD Suspended_Wake_Time = 0xFFFFFFFF;
 
     static bool IsLegacyScript(CLEO::CRunningScript* script)
@@ -522,7 +522,11 @@ namespace CLEO
         }
 
         ShowError(msg.c_str());
+
+        // Park the script forever.
+        // The cursor is mid-instruction now, resuming from here would most likely cause a crash
         thread->WakeTime = Suspended_Wake_Time;
+
         if (thread->bIsMission)
         {
             const auto CTheScripts_bAlreadyRunningAMissionScript = (BYTE*)0xA444B1;
@@ -549,19 +553,32 @@ namespace CLEO
         return true;
     }
 
-    static std::string GetParamInfo(int offset = 0)
+    const size_t MAX_PARAM_INFO_LEN = 32; // max length of "#N \"name\"" param info string
+
+    // "#N \"name\"" of the script param already consumed
+    static std::string GetParamInfo()
     {
         std::string info;
-        info.resize(32);
-        CLEO_GetScriptParamInfoStr(offset, info.data(), info.length());
+        info.resize(MAX_PARAM_INFO_LEN);
+        CLEO_GetScriptParamInfoStr(0, info.data(), info.length());
+        return info;
+    }
+
+    // "#N \"name\"" of the script param peeked, not consumed yet
+    static std::string GetPeekedParamInfo()
+    {
+        std::string info;
+        info.resize(MAX_PARAM_INFO_LEN);
+        CLEO_GetScriptParamInfoStr(1, info.data(), info.length());
         return info;
     }
 
     struct StringParamBufferInfo
     {
-        char* data          = nullptr;
-        int size            = 0;
-        BOOL needTerminator = false;
+        char* data                         = nullptr;
+        int size                           = 0;
+        BOOL needTerminator                = false;
+        char paramInfo[MAX_PARAM_INFO_LEN] = {}; // "#N \"name\"" of this param, captured when it was read
     };
 
     class MemPatch
@@ -734,6 +751,8 @@ namespace CLEO
 
         StringParamBufferInfo result;
         CLEO_ReadStringParamWriteBuffer(thread, &result.data, &result.size, &result.needTerminator);
+        CLEO_GetScriptParamInfoStr(0, result.paramInfo, sizeof(result.paramInfo));
+
         return result;
     }
 
@@ -805,7 +824,7 @@ namespace CLEO
         if (!_paramWasString())
         {
             TrySuspendScript(
-                thread, false, "Input argument %s expected to be string, got %s", GetParamInfo(1).c_str(),
+                thread, false, "Input argument %s expected to be string, got %s", GetPeekedParamInfo().c_str(),
                 ToKindStr(_lastParamType, _lastParamArrayType)
             );
             _lastParamType = DT_INVALID; // mark error
@@ -845,8 +864,7 @@ namespace CLEO
         if (str != nullptr && (size_t)str <= MinValidAddress)
         {
             TrySuspendScript(
-                thread, false, "Invalid '0x%X' source pointer of output string argument %s", str,
-                GetParamInfo(1).c_str()
+                thread, false, "Invalid '0x%X' source pointer of output string argument %s", str, target.paramInfo
             );
             return false;
         }
@@ -855,7 +873,7 @@ namespace CLEO
         {
             TrySuspendScript(
                 thread, false, "Invalid '0x%X' target pointer of output string argument %s", target.data,
-                GetParamInfo(1).c_str()
+                target.paramInfo
             );
             return false;
         }
@@ -887,7 +905,7 @@ namespace CLEO
         {
             TrySuspendScript(
                 thread, false, "Invalid '0x%X' source pointer of output string argument %s in script %s", str,
-                GetParamInfo(1).c_str(), ScriptInfoStr(thread).c_str()
+                GetPeekedParamInfo().c_str(), ScriptInfoStr(thread).c_str()
             );
             return false;
         }
@@ -896,7 +914,8 @@ namespace CLEO
         {
             TrySuspendScript(
                 thread, false, "Output argument %s expected to be variable string, got %s in script %s",
-                GetParamInfo(1).c_str(), ToKindStr(_lastParamType, _lastParamArrayType), ScriptInfoStr(thread).c_str()
+                GetPeekedParamInfo().c_str(), ToKindStr(_lastParamType, _lastParamArrayType),
+                ScriptInfoStr(thread).c_str()
             );
             return false;
         }
@@ -909,15 +928,13 @@ namespace CLEO
             {
                 TrySuspendScript(
                     thread, false, "Invalid '0x%X' pointer of output string argument %s in script %s", ptr,
-                    GetParamInfo(1).c_str(), ScriptInfoStr(thread).c_str()
+                    GetPeekedParamInfo().c_str(), ScriptInfoStr(thread).c_str()
                 );
                 return false;
             }
         }
 
-        StringParamBufferInfo info;
-        CLEO_ReadStringParamWriteBuffer(thread, &info.data, &info.size, &info.needTerminator);
-        return _writeParamText(thread, info, str); // done
+        return _writeParamText(thread, _readParamStringInfo(thread), str); // done
     }
 
 // Ignore X params.

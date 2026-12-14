@@ -187,8 +187,14 @@ void ScriptLog::SetCurrScript(CLEO::CRunningScript* script)
             }
         }
 
+        // suspended script?
+        if (script->WakeTime == Suspended_Wake_Time)
+        {
+            LogNewLine();
+            LogAppend("  |   Suspended - will not run again");
+        }
         // 'wait' command in progress?
-        if (script->WakeTime > CTimer::m_snTimeInMilliseconds)
+        else if (script->WakeTime > CTimer::m_snTimeInMilliseconds)
         {
             LogNewLine();
             LogAppend("  |   Sleeping for ");

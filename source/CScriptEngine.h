@@ -57,7 +57,7 @@ namespace CLEO
         CRunningScript* FindScriptByFilename(
             const char* path, size_t resultIndex = 0
         ); // if path is not absolute it will be resolved with cleo directory as root
-        bool IsActiveScriptPtr(const CRunningScript*) const; // leads to active script? (regular or custom)
+        bool IsActiveScriptPtr(const CRunningScript*) const; // running? (regular or custom, not suspended)
         bool IsValidScriptPtr(const CRunningScript*) const;  // leads to any script? (regular or custom)
         void AddCustomScript(CCustomScript*);
         void RemoveScript(CRunningScript*); // native or custom

@@ -459,7 +459,8 @@ namespace CLEO
         void WINAPI CLEO_AddScriptDeleteDelegate(FuncScriptDeleteDelegateT func);
         void WINAPI CLEO_RemoveScriptDeleteDelegate(FuncScriptDeleteDelegateT func);
 
-        // check if script is active
+        // false for: unknown pointer, terminated script, script pending deletion, and suspended script
+        // Use in conjunction with CLEO_IsValidScriptPtr to distinguish a suspended script from a terminated one.
         BOOL WINAPI CLEO_IsScriptRunning(const CRunningScript* thread);
 
         // check if pointer is valid script (main.scm, script.img, CLEO). Script may be inactive, or pending deletion

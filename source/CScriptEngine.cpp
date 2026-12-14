@@ -105,7 +105,7 @@ namespace CLEO
 
         // unsupported param type
         LOG_WARNING(
-            thread, "Argument %s expected to be string, got %s in script %s", GetParamInfo().c_str(),
+            thread, "Argument %s expected to be string, got %s in script %s", GetPeekedParamInfo().c_str(),
             ToKindStr(paramType, arrayType), ScriptInfoStr(thread).c_str()
         );
         CLEO_SkipOpcodeParams(thread, 1); // try skip unhandled param
@@ -252,6 +252,9 @@ namespace CLEO
         CleoInstance.ScriptEngine.DeleteWaitingScripts();
 
         CleoInstance.ScriptEngine.GameBegin(); // all initialized and ready to process scripts
+
+        // Skip suspended scripts
+        if (pScript->WakeTime == Suspended_Wake_Time) return;
 
         // run registered callbacks
         bool process = true;
@@ -742,14 +745,19 @@ namespace CLEO
 
     bool CScriptEngine::IsActiveScriptPtr(const CRunningScript* ptr) const
     {
+        // a suspended script never runs again, so it is not "running"
+        const auto isRunning = [](const CRunningScript* script) {
+            return script->IsActive() && script->WakeTime != Suspended_Wake_Time;
+        };
+
         for (auto script = (CRunningScript*)CTheScripts::pActiveScripts; script != nullptr; script = script->GetNext())
         {
-            if (script == ptr) return ptr->IsActive();
+            if (script == ptr) return isRunning(ptr);
         }
 
         for (const auto script : CustomScripts)
         {
-            if (script == ptr) return ptr->IsActive();
+            if (script == ptr) return isRunning(ptr);
         }
 
         return false;

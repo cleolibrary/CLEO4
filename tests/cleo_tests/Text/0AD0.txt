@@ -22,6 +22,7 @@ function tests
     it_cs5("should not add duplicate text to brief history", test8_queue_dedup)
     it_cs4("should not add any text to brief history in legacy mode", test8_queue_dedup_cs4)
     it_cs5("should not display message starting with ~z~ with subtitles off", test9_cs5)
+    it_cs5("should name the argument in a format type warning", test10_log_arg_info)
     it_cs4("should display message starting with ~z~ with subtitles off", test9_cs4)
     it("should not display message when game queue is full", test10_queue_full)
     it_cs5("should dedup brief messages in loop", test11_dedup_loop_cs5)
@@ -259,6 +260,12 @@ function tests
 
         int brief = getBriefTextAt(2)
         assert_eq(brief, 0)
+    end
+
+    // CS5 only: CLEO suppresses log lines for scripts running in CS4 compatibility mode
+    function test10_log_arg_info
+        print_formatted {format} "x=%s" {time} 1000 {args} 3.5
+        assert_cleo_log("Argument #3 \"args\" expected to be string, got float")
     end
 end
 

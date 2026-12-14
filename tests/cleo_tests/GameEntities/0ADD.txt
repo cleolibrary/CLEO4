@@ -49,12 +49,12 @@ function tests
     function test1()
         int pedHandle, vehHandle
         
-        wait {time} 250
+        wait {time} 1000
         vehHandle, pedHandle = store_closest_entities $scplayer
         assert_eq(vehHandle, -1)
         
         spawn_vehicle_by_cheating {modelId} MODEL_LANDSTAL
-        wait {time} 250
+        wait {time} 1000
         vehHandle, pedHandle = store_closest_entities $scplayer
         assert_neq(vehHandle, -1)
         

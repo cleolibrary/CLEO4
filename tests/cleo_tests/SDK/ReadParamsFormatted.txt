@@ -165,11 +165,11 @@ end
 function GetFormattedStringUppercase(label: int): int
     int code = get_label_pointer label
     code += 2 // skip opcode id
-    int script = CRunningScript_new(code)
+    int script = new_mock_script(code)
     int string_arg = CLEO_ReadStringOpcodeParam(script)
     MakeUpperCase(string_arg)
     int res = CLEO_ReadParamsFormatted(script, string_arg, 0, 0)
-    free_memory {address} script
+    terminate_script {address} script
     return res
 
     function MakeUpperCase<cdecl, 0x718710>(src: string)
@@ -178,11 +178,22 @@ end
 function GetFormattedStringWithBuf(label: int, buf: int, buf_size: int): int
     int code = get_label_pointer label
     code += 2 // skip opcode id
-    int script = CRunningScript_new(code)
+    int script = new_mock_script(code)
     int string_arg = CLEO_ReadStringOpcodeParam(script)
     int res = CLEO_ReadParamsFormatted(script, string_arg, buf, buf_size)
-    free_memory {address} script
+    terminate_script {address} script
     return res
+end
+
+function new_mock_script(code: int): int
+    int script = 0
+    if script = CreateCustomScriptFromPtr(code)
+    then
+        return script
+    end
+
+    trace "~r~ReadParamsFormatted: can't create the mock thread"
+    assert(false)
 end
 
 function ExpectError(label: int)
@@ -192,7 +203,7 @@ end
 
 /// Reads format string and arguments from the script and returns a formatted string or nullptr if error
 function CLEO_ReadParamsFormatted(script: int, format: int, buf: int, buf_size: int): int
-    if ReadParamsFormatted fn = GetCLEOSDK("_CLEO_ReadParamsFormatted@16")
+    if ReadParamsFormatted fn = FindCleoExport("_CLEO_ReadParamsFormatted@16")
     then
         int result = fn(script, format, buf, buf_size)
         return result
@@ -204,7 +215,7 @@ end
 
 // Reads a string argument from script and returns a pointer (always null-terminated)
 function CLEO_ReadStringOpcodeParam(script: int): int
-    if ReadStringOpcodeParam fn = GetCLEOSDK("_CLEO_ReadStringOpcodeParam@12")
+    if ReadStringOpcodeParam fn = FindCleoExport("_CLEO_ReadStringOpcodeParam@12")
     then
         int result = fn(script, 0, 0)
         return result
@@ -212,19 +223,4 @@ function CLEO_ReadStringOpcodeParam(script: int): int
     return 0
 
     function ReadStringOpcodeParam<stdcall>(script: int, buf: int, buf_size: int): int
-end
-
-/// Returns a pointer to a function exported from CLEO.asi
-function GetCLEOSDK(name: string): optional int
-    if int cleo = load_dynamic_library {fileName} "CLEO.asi"
-    then
-        if int func = get_dynamic_library_procedure {procName} name cleo
-        then
-            free_dynamic_library cleo
-            return func
-        else
-            free_dynamic_library cleo
-            return
-        end
-    end
 end

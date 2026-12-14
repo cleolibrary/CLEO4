@@ -58,3 +58,4 @@ end
 int 0@
 int 1@
 2@s = get_script_filename {address} 0@ {fullPath} 1@
+assert(false) // unreachable

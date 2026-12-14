@@ -325,9 +325,16 @@ const char* OpcodeInfoDatabase::GetArgumentName(uint16_t opcode, size_t paramIdx
 {
     auto command = GetCommand(opcode);
 
-    if (command == nullptr || paramIdx >= command->arguments.size())
+    if (command == nullptr || command->arguments.empty())
     {
-        return "";
+        return nullptr;
+    }
+
+    if (paramIdx >= command->arguments.size())
+    {
+        // report trailing arguments under the last param name
+        const auto& lastArg = command->arguments.back();
+        return lastArg.type == CommandArgumentType::Arguments ? lastArg.name.c_str() : nullptr;
     }
 
     return command->arguments[paramIdx].name.c_str();

@@ -27,3 +27,4 @@ end
 :suspend1
 int 0@
 0@ %= 0
+assert(false) // unreachable

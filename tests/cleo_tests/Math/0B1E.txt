@@ -56,3 +56,4 @@ end
 :suspend_size_too_big
 int 0@
 sign_extend {var_value} 0@ {fromSize} 5
+assert(false) // unreachable

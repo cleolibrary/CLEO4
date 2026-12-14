@@ -73,7 +73,7 @@ function tests
         int foundCar, foundPed
                 
         // ignore mission entities
-        wait {time} 250
+        wait {time} 1000
         foundCar = 0x666
         foundPed = 0x666
         foundCar, foundPed = store_closest_entities $scplayer
@@ -84,7 +84,7 @@ function tests
         mark_car_as_no_longer_needed carHandle
         mark_char_as_no_longer_needed pedHandle
         
-        wait {time} 250
+        wait {time} 1000
         foundCar = 0x666
         foundPed = 0x666
         foundCar, foundPed = store_closest_entities $scplayer
@@ -93,7 +93,7 @@ function tests
         
         // should find nothing
         clear_area {pos} 0.0 0.0 0.0 {radius} 100000.0 {clearParticles} true
-        wait {time} 250
+        wait {time} 1000
         foundCar = 0x666
         foundPed = 0x666
         foundCar, foundPed = store_closest_entities $scplayer

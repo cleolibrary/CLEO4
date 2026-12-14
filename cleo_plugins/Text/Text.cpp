@@ -473,14 +473,14 @@ class Text
             {
                 if (formatTokenType != DT_END)
                 {
-                    SUSPEND_COMPAT("More tokens than variables in format string %s", format);
+                    SUSPEND_COMPAT("Too many format specifiers in format string %s", format);
                 }
                 break;
             }
 
             if (formatTokenType == DT_END)
             {
-                SUSPEND_COMPAT("More variables than tokens in format string %s", format);
+                SUSPEND_COMPAT("Too many variables for format string %s", format);
             }
 
             if (IsVarString(paramType))

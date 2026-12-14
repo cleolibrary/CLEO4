@@ -238,6 +238,7 @@ end
 
 /// checks if two int values are not equal, otherwise stops the test execution
 function assert_neq(actual: int, expected: int)
+    _cleo_tester_increment_assert()
     if
         actual == expected
     then
@@ -421,27 +422,137 @@ function assert_suffix(actual: string, expectedSuffix: string, ignoreCase: int)
     end
 end
 
-/// allocates a CRunningScript instance starting at `ip`
-function CRunningScript_new(ip: int): int
-    int struct = allocate_memory {size} 0xE0
-    write_memory_with_offset {address} struct {offset} 0x10 {size} 4 {value} ip // baseIp
-    write_memory_with_offset {address} struct {offset} 0x14 {size} 4 {value} ip // currentIp
-    return struct
+/// Returns address of a function exported from CLEO.asi
+function FindCleoExport(name: string): optional int
+    if int cleo = load_dynamic_library {fileName} "CLEO.asi"
+    then
+        int proc = get_dynamic_library_procedure {procName} name cleo
+        free_dynamic_library cleo
+        return proc
+    end
 end
 
-/// checks if code at label suspends current script
+/// Runs the code at `codePtr` (an address inside this script's code) in an "external script"
+function CreateCustomScriptFromPtr(codePtr: int): optional int
+    int self = get_this_script_struct
+    int base = read_memory_with_offset {address} self {offset} 0x10 {size} 4 // BaseIP
+    int offset = base - codePtr                                             // negative
+    int before = get_script_struct_just_created
+
+    if CreateCustomScript fn = FindCleoExport("_CLEO_CreateCustomScript@12")
+    then
+        fn(self, "dummy.cs", offset)
+        // Extra vararg terminator is needed because the CLEO_CreateCustomScript consumes the one from 0AA5 itself
+        hex
+            00
+        end
+
+        int child = get_script_struct_just_created
+        if child <> before
+        then
+            return child
+        end
+
+        trace "~r~CreateCustomScriptFromPtr: CLEO_CreateCustomScript failed"
+        return
+    end
+
+    trace "~r~CreateCustomScriptFromPtr: CLEO_CreateCustomScript not found in CLEO.asi"
+    return
+
+    function CreateCustomScript<stdcall>(from: int, path: string, label: int)
+end
+
+/// Same as `CreateCustomScriptFromPtr`, but takes a label reference
+function CreateCustomScriptFromLabel(label: int): optional int
+    int codePtr = get_label_pointer label
+    if int child = CreateCustomScriptFromPtr(codePtr)
+    then
+        return child
+    end
+    return
+end
+
+/// Is `script` a script known to CLEO? (parked, or pending deletion - but not a released one)
+/// Never dereferences the pointer: it only walks the engine's script lists
+function CLEO_IsValidScriptPtr(script: int): int
+    int result = 0
+    if IsValidScriptPtr fn = FindCleoExport("_CLEO_IsValidScriptPtr@4")
+    then
+        result = fn(script)
+    end
+    return result
+
+    function IsValidScriptPtr<stdcall>(script: int): int
+end
+
+/// Runs the code at `label` in a child thread of this script and asserts that CLEO suspended it
 function assert_suspend(label: int)
-    int code = get_label_pointer label
-    int script = CRunningScript_new(code)
-    int op_result = CRunningScript_ProcessOneCommand(script)
-    op_result &= 0xFF // result is byte
+    int child = 0
+    if child = CreateCustomScriptFromLabel(label)
+    then
+        while is_script_running child
+            wait {time} 0
+        end
 
-    free_memory {address} script
-    assert_eq(op_result, 0xFF) // OR_ERROR = -1
+        // a script that ended on its own stays 'valid' until the queue is drained, so give
+        // DeleteWaitingScripts a frame - after that, 'still valid' means 'parked by CLEO'
+        wait {time} 0
 
-    cleo_return 0
+        int valid = 0
+        if valid = CLEO_IsValidScriptPtr(child)
+        then
+            // CLEO never removes a parked script on its own - everything else is already freed
+            terminate_script {address} child
+        else
+            trace "~r~assert_suspend: the code at this label did not suspend"
+            assert(false)
+        end
+    else
+        trace "~r~assert_suspend: can't create a child thread for the label"
+        assert(false)
+    end
+end
 
-    function CRunningScript_ProcessOneCommand<thiscall, 0x469EB0>(struct: int { CRunningScript* }): int
+/// checks if cleo.log contains specified string, otherwise stops the test execution
+function assert_cleo_log(find_string: string)
+    int f
+    const LOG_FILE = "root:\cleo.log"
+    const LOG_FILE2 = "root:\cleo_copy.log"
+
+    copy_file {fileName} LOG_FILE {newFileName} LOG_FILE2
+
+    if f = open_file LOG_FILE2 "rb"
+    then
+
+        int size = get_file_size f
+        int source = allocate_memory size
+
+        if read_block_from_file f size source
+        then
+            int p = strstr(source, find_string)
+            close_file f
+            free_memory source
+            assert_ptr(p)
+        else
+            close_file f
+            free_memory source
+            trace "Error: can't read file %s" LOG_FILE2
+            assert(false) // fail
+        end
+    else
+        trace "Error: can't open file %s" LOG_FILE2
+        assert(false) // fail
+    end
+
+    /// Finds the first occurrence of a substring in a string and returns a pointer to it
+    function strstr<cdecl, 0x822650>(str: string, substr: string): string
+end
+
+/// checks if the code at `label` suspends and CLEO logs `msg`
+function assert_suspend_msg(label: int, msg: string)
+    assert_suspend(label)
+    assert_cleo_log(msg)
 end
 
 /// registers a callback that runs before each unit test (test setup)

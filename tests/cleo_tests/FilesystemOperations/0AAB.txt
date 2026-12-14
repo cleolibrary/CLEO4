@@ -98,30 +98,38 @@ end
 // absolute path outside game directory
 :suspend1
 does_file_exist "\\Server\share\file.txt"
+assert(false) // unreachable
 
 // absolute path outside game directory
 :suspend2
 does_file_exist "C:\Windows\System32\cmd.exe"
+assert(false) // unreachable
 
 // absolute path outside game directory (forward slashes)
 :suspend3
 does_file_exist "C:/Windows/System32/cmd.exe"
+assert(false) // unreachable
 
 // relative path with embedded parent references escaping game directory
 :suspend4
 does_file_exist "cleo\..\..\test.txt"
+assert(false) // unreachable
 
 // relative path with embedded parent references (forward slashes)
 :suspend5
 does_file_exist "cleo/../../test.txt"
+assert(false) // unreachable
 
 // virtual path escaping via parent reference
 :suspend7
 does_file_exist "root:\..\test.txt"
+assert(false) // unreachable
 
 // virtual path escaping via parent reference (forward slashes)
 :suspend8
 does_file_exist "root:/../test.txt"
+assert(false) // unreachable
 
 :suspend9
 does_file_exist "user:/../../test.txt"
+assert(false) // unreachable

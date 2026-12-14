@@ -28,12 +28,13 @@ function tests
     end
 
     function test2        
-        assert_suspend(@suspend1)
+        assert_suspend_msg(@suspend1, "Forbidden file path")
     end
 end
 
 :suspend1
 log_to_file "root:\..\log_to_file.tlog" false "some string %d" 123
+assert(false) // unreachable
 
 function assert_log_contains(find_string: string)
     int f

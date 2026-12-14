@@ -60,7 +60,7 @@ end
 // get native BASS stream handle for specified CLEO audio stream. NULL if streamHandle is not valid
 function CLEO_GetInternalAudioStream(streamHandle: int): int
     if
-        _CLEO_GetInternalAudioStream fn = GetCLEOSDK("_CLEO_GetInternalAudioStream@8")
+        _CLEO_GetInternalAudioStream fn = FindCleoExport("_CLEO_GetInternalAudioStream@8")
     then
         int result = fn(0, streamHandle)
         return result
@@ -68,24 +68,6 @@ function CLEO_GetInternalAudioStream(streamHandle: int): int
     return -1
 
     function _CLEO_GetInternalAudioStream<stdcall>(scriptPtr: int, streamHandle: int): int
-end
-
-
-// Returns a pointer to a function exported from CLEO.asi
-function GetCLEOSDK(name: string): optional int
-    if
-        int cleo = load_dynamic_library {fileName} "CLEO.asi"
-    then
-        if
-            int func = get_dynamic_library_procedure {procName} name cleo
-        then
-            free_dynamic_library cleo
-            return func
-        else
-            free_dynamic_library cleo
-            return
-        end
-    end
 end
 
 // get native BASS stream handle read directly from SA.Audio.cleo export
