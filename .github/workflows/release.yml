@@ -111,6 +111,10 @@ jobs:
         shell: cmd
         run: curl -fL https://github.com/cleolibrary/NewOpcodes/releases/latest/download/NewOpcodes.cleo -o .output\Release\cleo\NewOpcodes.cleo
 
+      - name: Download CLEO5 Dashboard plugin
+        shell: cmd
+        run: curl -fL https://github.com/x87/CLEO5-Dashboard/releases/latest/download/SA.Dashboard.cleo -o .output\Release\cleo\cleo_plugins\SA.Dashboard.cleo
+
       - name: Convert Markdown to HTML
         run: |
           npm ci --prefix .github/workflows --ignore-scripts --no-audit --no-fund
