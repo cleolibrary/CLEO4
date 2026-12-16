@@ -11,6 +11,7 @@ namespace CLEO
         static ScmFunction* store[Store_Size];
         static size_t allocationPlace; // contains an index of last allocated object
         static ScmFunction* Get(unsigned short idx);
+        static void Release(unsigned short idx);
         static void Clear();
 
         unsigned short prevScmFunctionId, thisScmFunctionId;

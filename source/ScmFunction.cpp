@@ -15,6 +15,16 @@ namespace CLEO
         return store[idx];
     }
 
+    void ScmFunction::Release(unsigned short idx)
+    {
+        // delete this function entry and all of its parent entries
+        while (ScmFunction* scmFunc = Get(idx))
+        {
+            idx = scmFunc->prevScmFunctionId;
+            delete scmFunc;
+        }
+    }
+
     void ScmFunction::Clear()
     {
         for (ScmFunction* scmFunc : store)
@@ -48,7 +58,8 @@ namespace CLEO
     }
 
     ScmFunction::ScmFunction(CLEO::CRunningScript* thread, BYTE* callIP)
-        : prevScmFunctionId(reinterpret_cast<CCustomScript*>(thread)->GetScmFunction()), callIP(callIP)
+        : prevScmFunctionId(reinterpret_cast<CCustomScript*>(thread)->GetScmFunction()),
+          thisScmFunctionId((unsigned short)allocationPlace), callIP(callIP)
     {
         auto cs = reinterpret_cast<CCustomScript*>(thread);
 
@@ -76,7 +87,7 @@ namespace CLEO
         cs->LogicalOp   = eLogicalOperation::NONE;
         cs->NotFlag     = false;
 
-        cs->SetScmFunction(thisScmFunctionId = (unsigned short)allocationPlace);
+        cs->SetScmFunction(thisScmFunctionId);
     }
 
     size_t ScmFunction::GetCallStackSize() const
