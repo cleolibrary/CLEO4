@@ -81,6 +81,7 @@ namespace CLEO
       private:
         void RemoveCustomScript(CCustomScript*);
         void DeleteWaitingScripts();
+        void ValidateScriptsAfterSaveLoad();
 
         static void __cdecl HOOK_DrawScriptText(char beforeFade);
         void(__cdecl* DrawScriptTextBeforeFade_Orig)(char beforeFade) = nullptr;

@@ -373,6 +373,12 @@ namespace CLEO
 
         MainScriptCurWorkDir = GetGameDirectory();
 
+        // game session started from a save - check if the saved script offsets match the current main.scm
+        if (CleoInstance.saveSlot >= 0 && CConfigManager::ReadInt("General", "CheckSaveScmCompatibility", 1) != 0)
+        {
+            ValidateScriptsAfterSaveLoad();
+        }
+
         CleoInstance.ModuleSystem.LoadCleoModules();
         LoadState(CleoInstance.saveSlot);
 
@@ -394,6 +400,70 @@ namespace CLEO
         }
 
         activeScriptsListHead = head; // restore original
+    }
+
+    void CScriptEngine::ValidateScriptsAfterSaveLoad()
+    {
+        // The game resumed scripts from the save. If the save was created with a different version of
+        // main.scm (or another game build), the stored instruction pointers (absolute offsets into the script
+        // space) don't correspond to valid instructions of the currently loaded main.scm - the scripts would
+        // start executing parameter data and get suspended on an 'opcode not found' error.
+        // Validate the restored offsets here, before the scripts start processing.
+
+        if (scmBlock == nullptr) return;
+
+        std::vector<std::string> offenders;
+
+        for (auto* script = (CRunningScript*)CTheScripts::pActiveScripts; script != nullptr; script = script->GetNext())
+        {
+            if (script->IsCustom()) continue; // only native scripts
+
+            auto ip = script->GetBytePointer();
+            if (ip == nullptr) continue;
+
+            auto opcode = *(WORD*)ip & 0x7FFF; // strip condition negation flag
+
+            if (CleoInstance.OpcodeSystem.IsOpcodeSupported(opcode)) continue; // a valid instruction -> OK
+
+            auto offset = CLEO_GetScriptBaseRelativeOffset(script, ip);
+            auto name   = script->GetName();
+            if (name.empty()) name = "noname";
+            TRACE(
+                "Save/main.scm mismatch: script '%s' resumes at offset %u (0x%X), opcode [%04X]", name.c_str(), offset,
+                offset, opcode
+            );
+
+            offenders.push_back(StringPrintf(" - '%s' (offset 0x%X)", name.c_str(), offset));
+        }
+
+        if (!offenders.empty())
+        {
+            std::string list;
+            constexpr size_t maxListed = 8;
+            for (size_t i = 0; i < offenders.size() && i < maxListed; i++)
+            {
+                list += offenders[i] + "\n";
+            }
+            if (offenders.size() > maxListed)
+            {
+                list += StringPrintf(" - ... and %u more\n", (unsigned)(offenders.size() - maxListed));
+            }
+
+            TRACE("");
+            TRACE(
+                "Detected %u active script(s) that would resume at invalid offsets (save/main.scm mismatch).",
+                (unsigned)offenders.size()
+            );
+            TRACE("%s", list.c_str());
+
+            SHOW_ERROR(
+                "This save file was created with a different version of main.scm (or a different game build).\n\n"
+                "The following scripts would resume at offsets that don't match the currently loaded main.scm "
+                "and will be suspended when they try to execute:\n\n%s"
+                "\nTo fix this, start a new game or load a save made on this installation.",
+                list.c_str()
+            );
+        }
     }
 
     void CScriptEngine::GameEnd()

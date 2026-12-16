@@ -187,6 +187,12 @@ namespace CLEO
     CCustomOpcodeSystem::OpcodeHandler CCustomOpcodeSystem::customOpcodeHandlers[CustomOpcodeHandlersCount];
     CustomOpcodeHandler CCustomOpcodeSystem::customOpcodeProc[Opcode_Max + 1];
 
+    bool CCustomOpcodeSystem::IsOpcodeSupported(WORD opcode)
+    {
+        opcode &= 0x7FFF; // strip condition negation flag
+        return customOpcodeProc[opcode] != nullptr || opcode <= Opcode_Max_Native;
+    }
+
     bool CCustomOpcodeSystem::RegisterOpcode(WORD opcode, CustomOpcodeHandler callback)
     {
         if (opcode > Opcode_Max)
