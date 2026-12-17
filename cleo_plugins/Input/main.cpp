@@ -63,6 +63,8 @@ class Input
 
     static void SendKeyEvent(BYTE vKey, bool down)
     {
+        if (GetForegroundWindow() != RsGlobal.ps->window) return; // ignore emulated keys if game window is not active
+
         INPUT input = {0};
         if (vKey >= VK_LBUTTON && vKey <= VK_XBUTTON2) // mouse keys
         {

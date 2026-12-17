@@ -11,6 +11,7 @@ function tests
     before_each(@cleanup)
     after_each(@cleanup)
     it("should simulate key release", test1)
+    it("should ignore key release when game window is inactive", test2)
     return
     
     
@@ -42,6 +43,34 @@ function tests
         
         is_char_health_greater $scplayer {health} 99
         assert_result_true()
+    end
+
+    function test2()
+        int gameWindow = read_memory 0x00C8CF88 4 false // RsGlobal.ps->window
+        assert_true(gameWindow)
+
+        // press key while game is active
+        emulate_key_press {keyCode} KeyCode.F5
+        wait {time} 0
+
+        // pretend game window is not active; release must be ignored
+        write_memory {address} 0x00C8CF88 {size} 4 {value} 0 {vp} false
+        emulate_key_release {keyCode} KeyCode.F5
+        write_memory {address} 0x00C8CF88 {size} 4 {value} gameWindow {vp} false
+        wait {time} 0
+
+        int isDown = 0
+        if
+            is_key_pressed {keyCode} KeyCode.F5
+        then
+            isDown = 1
+        end
+
+        // cleanup before asserting so failures leave no keys pressed
+        emulate_key_release {keyCode} KeyCode.F5
+        wait {time} 0
+
+        assert_true(isDown)
     end
 end
 
