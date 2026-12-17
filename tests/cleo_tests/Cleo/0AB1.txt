@@ -100,7 +100,9 @@ function tests
     it_cs5("should call module export", test2_cs5)
     it_cs4("should call module export", test2_cs4)
 
-    it("should clear function scope in a custom mission", test_function_scope_in_custom_mission)    
+    it("should clear function scope in a custom mission", test_function_scope_in_custom_mission)
+
+    it("should release function storage when script terminates inside a cleo call", test_terminate_inside_call)
     
     return
 
@@ -473,6 +475,37 @@ function tests
         assert_eq($300, 99999)
         assert_eq($301, 0)
         assert_eq($302, 0)
+    end
+
+    function test_terminate_inside_call
+        const CURR_RUN_FN_ID_SLOT = 20
+        const PREV_RUN_FN_ID_SLOT = 21
+        const ITER_COUNT_SLOT = 22
+
+        set_cleo_shared_var {index} CURR_RUN_FN_ID_SLOT {value} 0
+        set_cleo_shared_var {index} PREV_RUN_FN_ID_SLOT {value} 0
+        set_cleo_shared_var {index} ITER_COUNT_SLOT {value} 0
+
+        int count = 0
+        int i = 0
+        while i < 100
+            count = get_cleo_shared_var {index} ITER_COUNT_SLOT
+            if count < 0 // test failed
+            then
+                assert(false)
+            end
+
+            stream_custom_script {scriptFileName} "cleo_tests/Cleo/terminateInCall.s"
+            stream_custom_script {scriptFileName} "cleo_tests/Cleo/terminateInCall.s"
+            stream_custom_script {scriptFileName} "cleo_tests/Cleo/terminateInCall.s"
+            stream_custom_script {scriptFileName} "cleo_tests/Cleo/terminateInCall.s"
+            wait {time} 0
+            i++
+        end
+
+        wait {time} 1000
+        count = get_cleo_shared_var {index} ITER_COUNT_SLOT
+        assert_eq(count, 400) // 400 * 5 = 2000 > 1023 slots
     end
 end
 

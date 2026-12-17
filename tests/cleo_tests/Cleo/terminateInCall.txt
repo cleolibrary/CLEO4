@@ -1,0 +1,60 @@
+{$CLEO .s}
+
+// Fixture for Cleo/0AB1 test (issue #611)
+// runs 5 levels deep cleo_call, then terminates the script from inside the call.
+//
+// On start of each run, its first call slot must reuse the slot freed by the deepest call of the previous run.
+// A mismatch sets shared var ITER_COUNT_SLOT to a negative sentinel (-1) for test to stop.
+
+const CURR_RUN_FN_ID_SLOT = 20
+const PREV_RUN_FN_ID_SLOT = 21
+const ITER_COUNT_SLOT = 22
+
+func1()
+terminate_this_custom_script
+
+function func1
+    int self = get_this_script_struct
+    int fn_id = read_memory_with_offset {address} self {offset} 0xDD {size} 2 // CRunningScript::ScmFunction
+    set_cleo_shared_var {index} CURR_RUN_FN_ID_SLOT {value} fn_id
+
+    func2()
+end
+
+function func2
+    func3()
+end
+
+function func3
+    func4()
+end
+
+function func4
+    func5()
+end
+
+function func5
+    int iter_count = get_cleo_shared_var {index} ITER_COUNT_SLOT
+    
+    if iter_count >= 0 // skip validation once failure sentinel is set by sibling scripts
+    then
+        int fn_curr = get_cleo_shared_var {index} CURR_RUN_FN_ID_SLOT
+        int fn_prev = get_cleo_shared_var {index} PREV_RUN_FN_ID_SLOT
+
+        if and
+            fn_prev <> 0
+            fn_curr <> fn_prev
+        then
+            set_cleo_shared_var {index} ITER_COUNT_SLOT {value} -1 // failed
+        else
+            int self = get_this_script_struct
+            int fn_id = read_memory_with_offset {address} self {offset} 0xDD {size} 2 // CRunningScript::ScmFunction
+            set_cleo_shared_var {index} PREV_RUN_FN_ID_SLOT {value} fn_id
+    
+            iter_count++
+            set_cleo_shared_var {index} ITER_COUNT_SLOT {value} iter_count
+        end
+    end
+    
+    terminate_this_custom_script
+end
