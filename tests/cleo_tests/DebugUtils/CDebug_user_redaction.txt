@@ -1,0 +1,124 @@
+{$CLEO .s}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+// CDebug::Trace censors the user name of Windows profile paths in everything it writes
+// (cleo.log, the log callbacks and OutputDebugString). Only absolute profile roots are
+// redacted: C:\Users\<name>, C:/Users/<name>, \\server\Users\<name> and \\?\C:\Users\<name>.
+// Relative paths, URLs and nested "users" segments must stay untouched.
+
+script_name "cdredact"
+test("CDebug user name redaction", tests)
+terminate_this_custom_script
+
+function tests
+    it("should redact a drive letter profile path", test_drive_path)
+    it("should redact forward slash and lower case paths", test_forward_slash)
+    it("should redact a UNC profile path", test_unc_path)
+    it("should redact a device prefixed profile path", test_device_path)
+    it("should redact every occurrence in a message", test_multiple_occurrences)
+    it("should redact the segment case insensitively", test_case_insensitive)
+    it("should redact a name at the end of the message", test_name_at_end)
+    it("should redact a path in brackets", test_bracketed_path)
+    it("should keep a relative user directory", test_relative_path)
+    it("should keep a URL", test_url)
+    it("should keep a nested users segment", test_nested_users)
+    it("should keep a share below a UNC server", test_unc_share)
+    it("should keep a users directory below a drive root", test_nested_drive)
+    return
+
+    function test_drive_path
+        check_redacted("cdredact1 C:\Users\%s\Documents\File.txt")
+    end
+
+    function test_forward_slash
+        check_redacted("cdredact2 c:/users/%s/AppData/File.txt")
+    end
+
+    function test_unc_path
+        check_redacted("cdredact3 \\Server\Users\%s\Share\File.txt")
+    end
+
+    function test_device_path
+        check_redacted("cdredact4 \\?\C:\Users\%s\File.txt")
+    end
+
+    function test_multiple_occurrences
+        // two placeholders: cannot go through the single placeholder helper
+        int with_name = allocate_memory 260
+        int redacted = allocate_memory 260
+        string_format with_name = "cdredact5 C:\Users\%s\FileA.txt C:\Users\%s\FileB.txt" "username" "username"
+        string_format redacted = "cdredact5 C:\Users\%s\FileA.txt C:\Users\%s\FileB.txt" "[redacted]" "[redacted]"
+        int redactedCounter = CreateLineCounter(redacted)
+        int withNameCounter = CreateLineCounter(with_name)
+        trace "%s" with_name
+        assert_line_added(redactedCounter)
+        assert_line_not_added(withNameCounter)
+        free_memory with_name
+        free_memory redacted
+    end
+
+    function test_case_insensitive
+        check_redacted("cdredact6 C:\USERS\%s\File.txt")
+    end
+
+    function test_name_at_end
+        check_redacted("cdredact7 C:\Users\%s")
+    end
+
+    function test_bracketed_path
+        check_redacted("cdredact8 (C:\Users\%s\Documents\File.txt)")
+    end
+
+    function test_relative_path
+        check_unchanged("cdredact9 src/users/%s/list.cpp")
+    end
+
+    function test_url
+        check_unchanged("cdredactA https://example.com/users/%s")
+    end
+
+    function test_nested_users
+        check_unchanged("cdredactB foo\users\%s")
+    end
+
+    function test_unc_share
+        check_unchanged("cdredactC \\Server\Share\Users\%s\File.txt")
+    end
+
+    function test_nested_drive
+        check_unchanged("cdredactD C:\Games\Users\%s\File.txt")
+    end
+end
+
+// traces the template (with the %s placeholder) filled with "username" and asserts CDebug replaced
+// the name with [redacted] in cleo.log
+function check_redacted(template: string)
+    // string variables are 8 chars long in SCM, the formatted text needs a memory buffer
+    int with_name = allocate_memory 260
+    int redacted = allocate_memory 260
+    string_format with_name = template "username"
+    string_format redacted = template "[redacted]"
+    int redactedCounter = CreateLineCounter(redacted)
+    int withNameCounter = CreateLineCounter(with_name)
+    trace "%s" with_name
+    assert_line_added(redactedCounter)
+    assert_line_not_added(withNameCounter)
+    free_memory with_name
+    free_memory redacted
+end
+
+// traces the template (with the %s placeholder) filled with "username" and asserts the message
+// stayed untouched in cleo.log
+function check_unchanged(template: string)
+    int with_name = allocate_memory 260
+    int redacted = allocate_memory 260
+    string_format with_name = template "username"
+    string_format redacted = template "[redacted]"
+    int withNameCounter = CreateLineCounter(with_name)
+    int redactedCounter = CreateLineCounter(redacted)
+    trace "%s" with_name
+    assert_line_added(withNameCounter)
+    assert_line_not_added(redactedCounter)
+    free_memory with_name
+    free_memory redacted
+end

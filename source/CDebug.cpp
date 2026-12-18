@@ -5,16 +5,68 @@
 CDebug Debug;
 using namespace CLEO;
 
-// Removes ALL occurences of the username following /users/ from the message
+// Replaces the user name in ALL Windows profile paths found in the message with [redacted].
+// Returns the message unchanged when it contains no profile path.
 static std::string RedactUserName(const char* msg)
 {
     if (msg == nullptr) return {};
 
-    const std::string text = msg;
+    static constexpr char UserSegment[] = "users";
+    static constexpr size_t UserLength  = sizeof(UserSegment) - 1;
 
-    static const char* UserSegment        = "users";
-    static const size_t UserSegmentLength = 5;
-    static const char* NameEndChars       = "\\/*\"<>:|?\r\n";
+    // characters that end the user name, or a path as it appears in a log message
+    static const char* NameEndChars = "\\/*\"<>:|?\r\n";
+    static const char* PathEndChars = " \t\r\n\"'()[]{},;<>";
+
+    const auto isSep = [](char c) { return c == '\\' || c == '/'; };
+
+    // True when the "users" segment at usersPos is the root directory of an absolute Windows path:
+    //   C:\Users\<name>, C:/Users/<name>, \\server\Users\<name>, \\?\C:\Users\<name>, \\.\C:\Users\<name>
+    // Relative paths (foo\users\, src/users/) and URLs (example.com/users/) do not match.
+    const auto isProfileRoot = [&](const std::string& lower, size_t usersPos) {
+        const size_t separator = usersPos + UserLength; // the character right after "users"
+
+        // the segment must be preceded and followed by a path separator
+        if (usersPos == 0 || !isSep(lower[usersPos - 1]) || separator >= lower.length() || !isSep(lower[separator]))
+        {
+            return false;
+        }
+
+        // find where the path containing the segment begins
+        size_t start = usersPos - 1; // the separator right before "users"
+        while (start > 0 && strchr(PathEndChars, lower[start - 1]) == nullptr)
+            start--;
+
+        // <drive>:\Users\<name> (lower is already lowercased, so a single range covers the letter)
+        if (usersPos - start == 3 && lower[usersPos - 2] == ':' && lower[usersPos - 3] >= 'a' &&
+            lower[usersPos - 3] <= 'z')
+        {
+            return true;
+        }
+
+        // \\?\<drive>:\Users\ and \\.\<drive>:\Users\ (device and long path prefixes)
+        if (usersPos - start == 7 && lower[usersPos - 2] == ':' && lower[usersPos - 3] >= 'a' &&
+            lower[usersPos - 3] <= 'z' && isSep(lower[usersPos - 4]) &&
+            (lower[usersPos - 5] == '?' || lower[usersPos - 5] == '.') && isSep(lower[usersPos - 6]) &&
+            isSep(lower[usersPos - 7]))
+        {
+            return true;
+        }
+
+        // \\server\Users\ - the server name must be the first component of the path
+        if (isSep(lower[start]) && isSep(lower[start + 1]))
+        {
+            for (size_t i = start + 2; i < usersPos - 1; i++)
+            {
+                if (isSep(lower[i]) || strchr(PathEndChars, lower[i]) != nullptr) return false;
+            }
+            return true;
+        }
+
+        return false;
+    };
+
+    const std::string text = msg;
 
     std::string result;
     size_t copied     = 0;
@@ -32,29 +84,24 @@ static std::string RedactUserName(const char* msg)
 
         searchFrom = users + 1;
 
-        const size_t separator = users + UserSegmentLength; // the character right after "users"
+        if (!isProfileRoot(lower, users)) continue; // not a Windows profile path
 
-        if (users == 0 || (lower[users - 1] != '\\' && lower[users - 1] != '/') || separator >= lower.length() ||
-            (lower[separator] != '\\' && lower[separator] != '/'))
-        {
-            // users must be followed by a separator
-            continue;
-        }
-
-        const size_t nameBegin = separator + 1;
+        const size_t nameBegin = users + UserLength + 1; // the character right after "users\"
 
         // find where the username ends
         size_t nameEnd = lower.find_first_of(NameEndChars, nameBegin);
         if (nameEnd == std::string::npos) nameEnd = lower.length();
         if (nameEnd == nameBegin) continue; // empty name
 
-        // append [redacted] and the preceeding text to the result
+        // append [redacted] and the preceding text to the result
         result.append(text, copied, nameBegin - copied);
         result.append("[redacted]");
 
         copied     = nameEnd;
         searchFrom = nameEnd;
     }
+
+    if (copied == 0) return text; // no profile path
 
     result.append(text, copied, std::string::npos);
     return result;
