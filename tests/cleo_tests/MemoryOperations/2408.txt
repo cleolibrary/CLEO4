@@ -1,0 +1,270 @@
+{$CLEO .s}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '2408'
+test("2408 (terminate_script)", tests)
+terminate_this_custom_script
+
+function tests
+    it("should terminate a running custom script", test1)
+    it("should terminate a suspended script", test2)
+    it("should ignore a second termination of a custom script in the same frame", test3)
+    it("should ignore terminating an already terminated native script", test4)
+    it("should treat a null script pointer as a no-op", test5_null)
+    it_cs5_strict("should suspend on an invalid script pointer in strict mode", test6_invalid)
+    it_cs5_nonstrict("should ignore an invalid script pointer in non-strict mode", test6_invalid_ignored)
+    it_cs4("should ignore an invalid script pointer in CS4 compat mode", test6_invalid_ignored)
+    it_cs5_strict("should suspend on an already deleted custom script pointer in strict mode", test7_deleted)
+    it_cs5_nonstrict("should ignore an already deleted custom script pointer in non-strict mode", test7_deleted_ignored)
+    it_cs4("should ignore an already deleted custom script pointer in CS4 compat mode", test7_deleted_ignored)
+    return
+
+    function test1
+        int child = 0
+
+        if child = CreateCustomScriptFromLabel(@idle_loop)
+        then
+            wait {time} 0 // let the child start
+
+            is_script_running child
+            assert_result_true()
+
+            terminate_script {address} child
+            wait {time} 0
+
+            CLEO_IsValidScriptPtr(child)
+            assert_result_false()
+
+            CLEO_IsScriptRunning(child)
+            assert_result_false()
+        else
+            assert(false)
+        end
+    end
+
+    function test2
+        int child = 0
+        int msg = 0
+        int lineCounter = 0
+
+        if child = CreateStoppedScript(@suspend_here)
+        then
+            CLEO_IsValidScriptPtr(child)
+            assert_result_true()
+
+            is_script_running child
+            assert_result_false()
+
+            msg = allocate_memory 128
+            string_format {result} msg {format} "Script '2408' (0x%08X) is already pending deletion" {args} child
+            lineCounter = CreateLineCounter(msg)
+            free_memory {address} msg
+
+            terminate_script {address} child
+            terminate_script {address} child // already pending deletion: must be a no-op
+            assert_line_added(lineCounter)
+
+            wait {time} 0
+
+            CLEO_IsValidScriptPtr(child)
+            assert_result_false()
+
+            CLEO_IsScriptRunning(child)
+            assert_result_false()
+        else
+            assert(false)
+        end
+    end
+
+    function test3
+        int child = 0
+        int msg = 0
+        int lineCounter = 0
+
+        if child = CreateCustomScriptFromLabel(@idle_loop)
+        then
+            wait {time} 0 // let the child start
+
+            msg = allocate_memory 128
+            string_format {result} msg {format} "Script '2408' (0x%08X) is already pending deletion" {args} child
+            lineCounter = CreateLineCounter(msg)
+            free_memory {address} msg
+            int unregisterCounter = CreateLineCounter("Unregistering custom script named '2408'")
+
+            terminate_script {address} child
+            terminate_script {address} child // already pending deletion: must be a no-op
+            assert_line_added(lineCounter)
+            assert_line_added(unregisterCounter) // exactly one unregister
+
+            wait {time} 0
+
+            CLEO_IsValidScriptPtr(child)
+            assert_result_false()
+
+            CLEO_IsScriptRunning(child)
+            assert_result_false()
+        else
+            assert(false)
+        end
+    end
+
+    function test4
+        int testIp = get_label_pointer @native_idle
+        // CTheScripts::StartNewScript(uint8* startIP)
+        int script = call_function_return {address} 0x00464C20 {numArgs} 1 {pop} 1 {args} testIp
+        assert_ptr(script)
+
+        int msg = allocate_memory 128
+        string_format {result} msg {format} "Script 'noname' (0x%08X) is already terminated" {args} script
+        int lineCounter = CreateLineCounter(msg)
+        free_memory {address} msg
+
+        terminate_script {address} script
+        terminate_script {address} script // already moved to pIdleScripts: must be a no-op
+        assert_line_added(lineCounter)
+
+        CLEO_IsValidScriptPtr(script)
+        assert_result_true()
+        CLEO_IsScriptRunning(script)
+        assert_result_false()
+
+        wait {time} 0
+        CLEO_IsValidScriptPtr(script)
+        assert_result_true()
+    end
+
+    function test5_null
+        int script = get_this_script_struct
+        terminate_script {address} 0
+
+        // the calling script is still intact and running
+        CLEO_IsScriptRunning(script)
+        assert_result_true()
+    end
+
+    function test6_invalid
+        assert_suspend_msg(@suspend_invalid_pointer, "Invalid '0xDEADBEEF' script pointer param")
+    end
+
+    function test6_invalid_ignored
+        int garbage = 0xDEADBEEF
+        terminate_script {address} garbage
+        assert(true)
+    end
+
+    function test7_deleted
+        int signalPtr = get_label_pointer @deleted_script_signal
+        write_memory_with_offset {address} signalPtr {offset} 0 {size} 4 {value} 0}
+        int ptr = get_label_pointer @deleted_script_ptr
+        write_memory_with_offset {address} ptr {offset} 0 {size} 4 {value} 0}
+
+        int driver = 0
+        int child = 0
+
+        // start the driver before the victim so its script struct cannot reuse the freed victim slot
+        if driver = CreateCustomScriptFromLabel(@suspend_deleted_script)
+        then
+            if child = CreateCustomScriptFromLabel(@idle_loop)
+            then
+                wait {time} 0 // let both children start
+                terminate_script {address} child
+                wait {time} 0 // DeleteWaitingScripts frees the victim now
+
+                CLEO_IsValidScriptPtr(child)
+                assert_result_false()
+
+                int msg = allocate_memory 128
+                string_format {result} msg {format} "Invalid '0x%X' script pointer param" {args} child
+                int lineCounter = CreateLineCounter(msg)
+                free_memory {address} msg
+
+                write_memory_with_offset {address} ptr {offset} 0 {size} 4 {value} child
+                write_memory_with_offset {address} signalPtr {offset} 0 {size} 4 {value} 1}
+
+                wait {time} 0
+                wait {time} 0
+                wait {time} 0
+
+                CLEO_IsValidScriptPtr(driver)
+                assert_result_true()
+                CLEO_IsScriptRunning(driver)
+                assert_result_false()
+                assert_line_added(lineCounter)
+
+                terminate_script {address} driver
+                wait {time} 0
+                CLEO_IsValidScriptPtr(driver)
+                assert_result_false()
+            else
+                assert(false)
+            end
+        else
+            assert(false)
+        end
+    end
+
+    function test7_deleted_ignored
+        int child = 0
+        if child = CreateCustomScriptFromLabel(@idle_loop)
+        then
+            wait {time} 0 // let the child start
+            terminate_script {address} child
+            wait {time} 0 // DeleteWaitingScripts frees the child now
+
+            CLEO_IsValidScriptPtr(child)
+            assert_result_false()
+
+            terminate_script {address} child // stale pointer is ignored in legacy compat mode
+            assert(true)
+        else
+            assert(false)
+        end
+    end
+end
+
+:suspend_invalid_pointer
+int 0@
+0@ = 0xDEADBEEF
+terminate_script {address} 0@
+assert(false) // unreachable
+
+:suspend_deleted_script
+int 0@
+int 1@
+int 2@
+2@ = get_label_pointer @deleted_script_signal
+:wait_signal
+wait {time} 0
+1@ = read_memory_with_offset {address} 2@ {offset} 0 {size} 4
+if
+    1@ == 0
+then
+    jump @wait_signal
+end
+1@ = get_label_pointer @deleted_script_ptr
+0@ = read_memory_with_offset {address} 1@ {offset} 0 {size} 4
+terminate_script {address} 0@
+terminate_this_custom_script
+
+:suspend_here
+int 0@
+int 1@
+0@ = 1@ / 0
+assert(false) // unreachable
+
+:idle_loop
+wait {time} 0
+jump @idle_loop
+
+:native_idle
+terminate_this_script
+
+:deleted_script_ptr
+hex
+    00(4)
+end
+
+:deleted_script_signal
+hex
+    00(4)
+end

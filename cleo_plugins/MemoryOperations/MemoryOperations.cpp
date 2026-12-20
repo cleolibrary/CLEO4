@@ -982,7 +982,18 @@ class MemoryOperations
     // 2408=1,terminate_script %1d%
     static OpcodeResult __stdcall opcode_2408(CLEO::CRunningScript* thread)
     {
-        auto address = (CLEO::CRunningScript*)OPCODE_READ_PARAM_PTR();
+        auto address = (CLEO::CRunningScript*)OPCODE_READ_PARAM_INT();
+
+        if (address == nullptr)
+        {
+            return OR_CONTINUE; // terminating nothing is a no-op
+        }
+
+        if (!CLEO_IsValidScriptPtr(address))
+        {
+            SUSPEND_COMPAT("Invalid '0x%X' script pointer param", address);
+            return OR_CONTINUE;
+        }
 
         CLEO_TerminateScript(address);
 

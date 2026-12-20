@@ -60,7 +60,7 @@ namespace CLEO
         bool IsActiveScriptPtr(const CRunningScript*) const; // running? (regular or custom, not suspended)
         bool IsValidScriptPtr(const CRunningScript*) const;  // leads to any script? (regular or custom)
         void AddCustomScript(CCustomScript*);
-        void RemoveScript(CRunningScript*); // native or custom
+        void RemoveScript(CRunningScript*); // native or custom; pointer must be valid
         void RemoveAllCustomScripts();
 
         // remove/re-add to active scripts queue

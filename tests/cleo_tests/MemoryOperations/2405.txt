@@ -1,0 +1,93 @@
+{$CLEO .s}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '2405'
+test("2405 (is_script_running)", tests)
+terminate_this_custom_script
+
+function tests
+    it("should report this script as running", test1)
+    it("should report a suspended script as not running", test2)
+    it("should report a pending-delete script as not running", test3)
+    it("should report an unknown pointer as not running", test4)
+    return
+
+    function test1
+        int script = get_this_script_struct
+
+        is_script_running script
+        assert_result_true()
+    end
+
+    function test2
+        int child = 0
+
+        if child = CreateStoppedScript(@suspend_here)
+        then
+            CLEO_IsValidScriptPtr(child)
+            assert_result_true()
+
+            is_script_running child
+            assert_result_false()
+
+            terminate_script {address} child
+            wait {time} 0
+        else
+            assert(false)
+        end
+    end
+
+    function test3
+        int child = 0
+
+        if child = CreateCustomScriptFromLabel(@idle_loop)
+        then
+            wait {time} 0 // let the child start
+
+            is_script_running child
+            assert_result_true()
+
+            terminate_script {address} child
+
+            // the pointer stays valid until DeleteWaitingScripts runs next frame
+            CLEO_IsValidScriptPtr(child)
+            assert_result_true()
+
+            is_script_running child
+            assert_result_false()
+
+            wait {time} 0
+            CLEO_IsValidScriptPtr(child)
+            assert_result_false()
+        else
+            assert(false)
+        end
+    end
+
+    function test4
+        int unknown = 0xDEADBEEF
+        int none = 0
+
+        is_script_running unknown
+        assert_result_false()
+
+        CLEO_IsValidScriptPtr(unknown)
+        assert_result_false()
+
+        is_script_running none
+        assert_result_false()
+
+        CLEO_IsValidScriptPtr(none)
+        assert_result_false()
+    end
+end
+
+:suspend_here
+int 0@
+int 1@
+0@ = 1@ / 0
+assert(false) // unreachable
+
+:idle_loop
+wait {time} 0
+jump @idle_loop

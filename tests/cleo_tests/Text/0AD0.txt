@@ -264,8 +264,9 @@ function tests
 
     // CS5 only: CLEO suppresses log lines for scripts running in CS4 compatibility mode
     function test10_log_arg_info
+        int lineCounter = CreateLineCounter("Argument #3 \"args\" expected to be string, got float")
         print_formatted {format} "x=%s" {time} 1000 {args} 3.5
-        assert_cleo_log("Argument #3 \"args\" expected to be string, got float")
+        assert_line_added(lineCounter)
     end
 end
 

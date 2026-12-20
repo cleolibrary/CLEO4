@@ -186,9 +186,10 @@ function tests
 
     // CS5 only: CLEO suppresses log lines for scripts running in CS4 compatibility mode
     function test10_extra_values
+        5@ = CreateLineCounter("Too many arguments for format string")
         string_format {buffer} 0@v {format} "%d" {args} 7 8 9
         assert_eqs(0@v, "7")
-        assert_cleo_log("Too many arguments for format string")
+        assert_line_added(5@)
     end
 
     // Error message should contain the output param name

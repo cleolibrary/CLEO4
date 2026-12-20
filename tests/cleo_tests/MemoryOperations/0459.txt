@@ -1,0 +1,39 @@
+{$CLEO .s}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0459'
+test("0459 (terminate_all_scripts_with_this_name)", tests)
+terminate_this_custom_script
+
+function tests
+    it("should ignore custom scripts with matching name", test1)
+    return
+
+    function test1
+        int child = 0
+
+        if child = CreateCustomScriptFromLabel(@idle_loop)
+        then
+            wait {time} 0 // let the child start
+
+            is_script_running child
+            assert_result_true()
+
+            terminate_all_scripts_with_this_name "0459" // native scripts only
+
+            is_script_running child
+            assert_result_true()
+            CLEO_IsValidScriptPtr(child)
+            assert_result_true()
+
+            terminate_script {address} child
+            wait {time} 0
+        else
+            assert(false)
+        end
+    end
+end
+
+:idle_loop
+wait {time} 0
+jump @idle_loop
