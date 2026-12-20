@@ -13,6 +13,7 @@ cleo_return 1 0@
 
 function tests
     it("should return cleo call arguments count", test1)
+    it("should suspend when used outside cleo_call", test2)
     return
     
     function test1
@@ -31,4 +32,12 @@ function tests
         cleo_call @return_arg_count {numParams} 25 {params} 123 0@ "some_text" 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 {result} 0@
         assert_eq(0@, 25)
     end
+
+    function test2
+        assert_suspend_msg(@suspend_outside_call, "Quering argument count without preceding CLEO function call")
+    end
 end
+
+:suspend_outside_call
+0@ = get_cleo_arg_count
+assert(false) // unreachable

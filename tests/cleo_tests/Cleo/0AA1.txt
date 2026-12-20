@@ -8,6 +8,7 @@ terminate_this_custom_script
 
 function tests
     it("should return if condition false", test1)
+    it("should suspend when return_if_false is used without gosub", test2)
     return
     
     function test1
@@ -15,7 +16,16 @@ function tests
         subroutine()
         assert_eq(0@, 1)
     end
+
+    function test2
+        assert_suspend_msg(@suspend_without_gosub, "`return_if_false` used without preceding `gosub` call")
+    end
 end
+
+
+:suspend_without_gosub
+    return_if_false
+    assert(false) // unreachable
 
 
 :subroutine

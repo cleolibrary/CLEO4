@@ -1,0 +1,21 @@
+{$CLEO .s}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0050'
+test("0050 (gosub)", tests)
+terminate_this_custom_script
+
+
+function tests
+    it("should suspend on gosub stack overflow", test1)
+    return
+
+    function test1
+        assert_suspend_msg(@suspend_stack_overflow, "Call stack overflow")
+    end
+end
+
+
+:suspend_stack_overflow
+gosub @suspend_stack_overflow
+assert(false) // unreachable

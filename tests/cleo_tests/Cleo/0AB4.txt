@@ -8,6 +8,7 @@ terminate_this_custom_script
 
 function tests
     it("should get CLEO shared variable", test1)
+    it("should suspend on out of range index", test2)
     return
     
     function test1
@@ -24,4 +25,12 @@ function tests
         assert_eqf(fVal, 3.1415)
         assert_eq(iVal, 42)
     end
+
+    function test2
+        assert_suspend_msg(@suspend_invalid_index, "Variable index '1024' out of supported range")
+    end
 end
+
+:suspend_invalid_index
+0@ = get_cleo_shared_var {index} 1024
+assert(false) // unreachable

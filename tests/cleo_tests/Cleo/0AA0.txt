@@ -8,6 +8,7 @@ terminate_this_custom_script
 
 function tests
     it("should gosub if condition false", test1)
+    it("should suspend on gosub_if_false stack overflow", test2)
     return
     
     function test1
@@ -21,7 +22,18 @@ function tests
         gosub_if_false @subroutine
         assert_eq(0@, 666)
     end
+
+    function test2
+        assert_suspend_msg(@suspend_stack_overflow, "Call stack overflow")
+    end
 end
+
+
+:suspend_stack_overflow
+    is_australian_game // set condition result false
+    gosub_if_false @suspend_stack_overflow
+    assert(false) // unreachable
+
 
 
 :subroutine

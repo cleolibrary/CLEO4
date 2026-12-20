@@ -10,6 +10,14 @@ function tests
     it("should keep condition result", test2)
     it_cs4("should allow too few return params in legacy modes", test3)
     it_cs4("should allow too many return params in legacy modes", test4)
+    it("should suspend when cleo_return is used without cleo_call", test5_invalid_call_ref)
+    it("should suspend when declared return args exceed provided", test6_too_few_provided)
+    it("should suspend on invalid first return argument type", test7_invalid_first_arg_type)
+    it("should suspend on invalid return argument type", test8_invalid_return_arg_type)
+    it("should suspend on too many return args", test8_too_many_return_args)
+    it_cs5_strict("should suspend on too few return slots in strict mode", test9_few_return_slots_strict)
+    it_cs5_nonstrict("should tolerate too few return slots in non-strict mode", test9_few_return_slots_nonstrict)
+    it("should suspend when return destination is not a variable", test10_constant_return_slot)
     return
 
     function test1
@@ -43,7 +51,80 @@ function tests
         assert_eq(b, 0x22)
         assert_eq(c, 0xCC)
     end
+
+    function test5_invalid_call_ref
+        assert_suspend_msg(@suspend_invalid_call_ref, "Invalid Cleo Call reference. [0AB2] possibly used without preceding [0AB1]")
+    end
+
+    function test6_too_few_provided
+        assert_suspend_msg(@suspend_declared_too_many, "Opcode [0AB2] declared 2 return args, but provided 1")
+    end
+
+    function test7_invalid_first_arg_type
+        assert_suspend_msg(@suspend_invalid_first_arg, "Invalid type of first argument in opcode [0AB2]")
+    end
+
+    function test8_invalid_return_arg_type
+        assert_suspend_msg(@start_invalid_return_arg_type, "Invalid argument type '0xFF' in opcode [0AB2]")
+    end
+
+    function test8_too_many_return_args
+        assert_suspend_msg(@suspend_too_many_return_args, "Opcode [0AB2] has too many (33) args")
+    end
+
+    function test9_few_return_slots_strict
+        assert_suspend_msg(@suspend_few_return_slots, "Opcode [0AB2] returned 2 params, while function caller expected 1")
+    end
+
+    function test9_few_return_slots_nonstrict
+        int a = 0xAA
+        cleo_call RETURN_TWO {numParams} 0 {params} {return} a
+        assert_eq(a, 0x11)
+    end
+
+    function test10_constant_return_slot
+        assert_suspend_msg(@suspend_constant_return_slot, "Expected a variable to store the returned value")
+    end
 end
+
+:suspend_invalid_call_ref
+cleo_return 0
+assert(false) // unreachable
+
+:suspend_declared_too_many
+cleo_return 2 1
+assert(false) // unreachable
+
+:suspend_invalid_first_arg
+cleo_return "bad"
+assert(false) // unreachable
+
+:start_invalid_return_arg_type
+cleo_call @raw_invalid_return_arg_type {numParams} 0 {params} {return} 0@
+assert(false) // unreachable
+
+:raw_invalid_return_arg_type
+// pseudo: 0AB2: ret 1 <0xFF invalid return arg type>
+hex
+    B2 0A 04 01 FF 00
+end
+assert(false) // unreachable
+
+:suspend_too_many_return_args
+cleo_call @return_too_many {numParams} 0 {params} {return} 0@
+assert(false) // unreachable
+
+:return_too_many
+cleo_return 33 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+
+:suspend_few_return_slots
+int a = 0xAA
+cleo_call RETURN_TWO {numParams} 0 {params} {return} a
+assert(false) // unreachable
+
+:suspend_constant_return_slot
+cleo_call RETURN_TWO {numParams} 0 {params} {return} 0 0
+assert(false) // unreachable
 
 function RETURN_TWO(): int, int
     cleo_return 2 0x11 0x22

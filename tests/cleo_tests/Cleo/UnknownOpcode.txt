@@ -1,0 +1,21 @@
+{$CLEO .s}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name 'UnknownOpcode'
+test("UnknownOpcode", tests)
+terminate_this_custom_script
+
+
+function tests
+    it("should suspend on an unknown opcode", test1)
+    return
+
+    function test1
+        assert_suspend_msg(@suspend_unknown_opcode, "Opcode [2709] not found!")
+    end
+end
+
+
+:suspend_unknown_opcode
+2709: 0 0 0
+assert(false) // unreachable

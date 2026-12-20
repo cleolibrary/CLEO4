@@ -172,12 +172,12 @@ function _run_spec_with_flags(spec_name: string, callback: int, compat: int, str
     then
         if strict <> false
         then
-            trace "~s~Test #%d %s - STRICT VALIDATION" index spec_name
+            trace "~s~Test #%d %s - STRICT" index spec_name
         else
             trace "~s~Test #%d %s" index spec_name
         end
     else
-        trace "~s~Test #%d %s - COMPAT MODE %p" index spec_name compat
+        trace "~s~Test #%d %s - COMPAT %p" index spec_name compat
     end
 
     wait 0

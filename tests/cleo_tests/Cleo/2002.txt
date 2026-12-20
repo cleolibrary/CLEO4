@@ -8,6 +8,7 @@ terminate_this_custom_script
 
 function tests
     it("should return if condition false", test1)
+    it("should suspend when condition result argument is missing", test2)
     return
     
     function test1
@@ -30,7 +31,15 @@ function tests
         assert_eqf(fVal, 3.1415)
         assert_eq(iVal, iVal)
     end
+
+    function test2
+        assert_suspend_msg(@suspend_missing_condition, "Opcode [2002] missing condition result argument")
+    end
 end
+
+:suspend_missing_condition
+cleo_return_with
+assert(false) // unreachable
 
 
 function funcFalse(): float, int

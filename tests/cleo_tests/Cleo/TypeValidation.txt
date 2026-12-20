@@ -1,0 +1,80 @@
+{$CLEO .s}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name 'TypeValidation'
+test("shared type validation", tests)
+terminate_this_custom_script
+
+
+function tests
+    it_cs5_strict("should suspend on int input type mismatch in strict mode", test_int_input_mismatch_strict)
+    it_cs5_nonstrict("should accept int input type mismatch in non-strict mode", test_int_input_mismatch_accept)
+    it_cs4("should accept int input type mismatch in CS4 mode", test_int_input_mismatch_accept)
+
+    it_cs5_strict("should suspend on int output type mismatch in strict mode", test_int_output_mismatch_strict)
+    it_cs5_nonstrict("should accept int output type mismatch in non-strict mode", test_int_output_mismatch_accept)
+    it_cs4("should accept int output type mismatch in CS4 mode", test_int_output_mismatch_accept)
+
+    it_cs5_strict("should suspend on float output type mismatch in strict mode", test_float_output_mismatch_strict)
+    it_cs5_nonstrict("should accept float output type mismatch in non-strict mode", test_float_output_mismatch_accept)
+    it_cs4("should accept float output type mismatch in CS4 mode", test_float_output_mismatch_accept)
+    return
+
+    function test_int_input_mismatch_strict
+        assert_suspend_msg(@suspend_int_input_mismatch, "expected to be integer, got float")
+    end
+
+    function test_int_input_mismatch_accept
+        // 0A8E: 0@ = 1.5 + 2 (float where int expected)
+        hex
+            8E 0A 06 00 00 C0 3F 04 02 03 00 00
+        end
+        assert_eq(0@, 0x3FC00002)
+    end
+
+    function test_int_output_mismatch_strict
+        assert_suspend_msg(@suspend_int_output_mismatch, "expected to be int variable, got string")
+    end
+
+    function test_int_output_mismatch_accept
+        // 0A8E: 0@s = 1 + 2 (string var where int output expected)
+        hex
+            8E 0A 04 01 04 02 0B 00 00
+        end
+        assert(true)
+    end
+
+    function test_float_output_mismatch_strict
+        assert_suspend_msg(@suspend_float_output_mismatch, "expected to be float variable, got string")
+    end
+
+    function test_float_output_mismatch_accept
+        // 0AEE: pow 1.0 ^ 2.0 -> 0@s (string var where float output expected)
+        hex
+            EE 0A 06 00 00 80 3F 06 00 00 00 40 0B 00 00
+        end
+        assert(true)
+    end
+end
+
+
+:suspend_int_input_mismatch
+// 0A8E: 0@ = 1.5 + 2 (float where int expected)
+hex
+    8E 0A 06 00 00 C0 3F 04 02 03 00 00
+end
+assert(false) // unreachable
+
+:suspend_int_output_mismatch
+// 0A8E: 0@s = 1 + 2 (string var where int output expected)
+hex
+    8E 0A 04 01 04 02 0B 00 00
+end
+assert(false) // unreachable
+
+:suspend_float_output_mismatch
+// 0AEE: pow 1.0 ^ 2.0 -> 0@s (string var where float output expected)
+hex
+    EE 0A 06 00 00 80 3F 06 00 00 00 40 0B 00 00
+end
+assert(false) // unreachable

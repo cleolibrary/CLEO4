@@ -14,6 +14,11 @@ function tests
     it_cs5_nonstrict("should overflow into adjacent variables in non-strict mode", test5_nonstrict)
     it_cs4("should respect target string size", test5_cs4)
     it("should support non-capturing sequences", test6)
+    it("should ignore extra output variables", test7_too_many_variables)
+    it("should suspend on invalid format sequence", test8_invalid_format)
+    it_cs5_strict("should suspend with too many format specifiers in strict mode", test9_too_many_specifiers)
+    it_cs4("should tolerate unmatched extra format specifier", test10_short_input_cs4)
+    xit_cs4("would crash on matched extra format specifier", test11_short_input_crash_cs4)
     return
 
     function test1
@@ -139,4 +144,47 @@ function tests
         assert_eq(2@, 3)
         assert_eq(3@, 0x99999999) // unchanged
     end
+
+    function test7_too_many_variables
+        1@ = 0x77777777
+        2@ = 0xCCCCCCCC
+        scan_string {string} "abc" {format} "%d" {var_nValues} 0@ {var_values} 1@ 2@
+        assert_result_false()
+        assert_eq(0@, 0) // read values count
+        assert_eq(1@, 0x77777777) // failed conversion left it unchanged
+        assert_eq(2@, 0xCCCCCCCC) // extra output is ignored, not written
+    end
+
+    function test8_invalid_format
+        assert_suspend_msg(@suspend_invalid_format, "Invalid string format sequence")
+    end
+
+    function test9_too_many_specifiers
+        assert_suspend_msg(@suspend_too_many_specifiers, "Too many format specifiers in format string")
+    end
+
+    function test10_short_input_cs4
+        0@ = 0xCCCCCCCC
+        scan_string {string} "5" {format} "%d %d" {var_nValues} 1@ {var_values} 0@
+        assert_result_true()
+        assert_eq(1@, 1) // read values count
+        assert_eq(0@, 5)
+    end
+
+    // Crash test: the second %d matches "2" but has no place to write the value (CLEO4 behavior)
+    function test11_short_input_crash_cs4
+        0@ = 0xCCCCCCCC
+        scan_string {string} "1 2" {format} "%d %d" {var_nValues} 1@ {var_values} 0@
+        assert_result_false()
+        assert_eq(1@, 2) // read values count
+        assert_eq(0@, 1)
+    end
 end
+
+:suspend_invalid_format
+scan_string {string} "abc" {format} "%" {var_nValues} 0@ {var_values} 1@
+assert(false) // unreachable
+
+:suspend_too_many_specifiers
+scan_string {string} "1 2" {format} "%d %d" {var_nValues} 0@ {var_values} 1@
+assert(false) // unreachable

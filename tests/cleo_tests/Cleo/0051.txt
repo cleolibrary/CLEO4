@@ -14,9 +14,19 @@ cleo_return 0
 
 function tests
     it_cs5("should return from cleo_call", test1)
+    it_cs4("should suspend on return without gosub in legacy mode", test2)
     return
     
     function test1
         cleo_call @test_function {numParams} 0
     end
+
+    function test2
+        assert_suspend_msg(@suspend_return_without_gosub, "`return` used without preceding `gosub` call")
+    end
 end
+
+
+:suspend_return_without_gosub
+    0051: return
+    assert(false) // unreachable

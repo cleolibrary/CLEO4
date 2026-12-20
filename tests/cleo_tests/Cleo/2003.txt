@@ -8,6 +8,7 @@ terminate_this_custom_script
 
 function tests
     it("should fail-return from CLEO function", test1)
+    it("should suspend when given arguments", test2)
     return
     
     function test1    
@@ -19,7 +20,15 @@ function tests
         assert_eqf(fVal, -1.0)
         assert_eq(iVal, -1)
     end
+
+    function test2
+        assert_suspend_msg(@suspend_extra_arg, "Too many arguments in opcode [2003]")
+    end
 end
+
+:suspend_extra_arg
+cleo_return_fail 1
+assert(false) // unreachable
 
 
 function funcFail(): float, int

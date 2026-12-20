@@ -103,6 +103,14 @@ function tests
     it("should clear function scope in a custom mission", test_function_scope_in_custom_mission)
 
     it("should release function storage when script terminates inside a cleo call", test_terminate_inside_call)
+
+    it("should suspend on invalid first argument type", test_invalid_first_arg)
+    it("should suspend on invalid module reference", test_invalid_module_reference)
+    it("should suspend on missing module export", test_missing_module_export)
+    it("should suspend on invalid input param count type", test_invalid_param_count_type)
+    it("should suspend on too few input arguments", test_too_few_input_args)
+    it("should suspend on too many input arguments", test_too_many_input_args)
+    it("should suspend on invalid input argument type", test_invalid_input_arg_type)
     
     return
 
@@ -507,7 +515,69 @@ function tests
         count = get_cleo_shared_var {index} ITER_COUNT_SLOT
         assert_eq(count, 400) // 400 * 5 = 2000 > 1023 slots
     end
+
+    function test_invalid_first_arg
+        assert_suspend_msg(@suspend_invalid_first_arg, "Invalid type of first argument in opcode [0AB1]")
+    end
+
+    function test_invalid_module_reference
+        assert_suspend_msg(@suspend_invalid_module_reference, "Invalid module reference 'badmodule' in opcode [0AB1]")
+    end
+
+    function test_missing_module_export
+        assert_suspend_msg(@suspend_missing_module_export, "Not found module")
+    end
+
+    function test_invalid_param_count_type
+        assert_suspend_msg(@suspend_invalid_param_count_type, "'input param count' argument in opcode [0AB1]")
+    end
+
+    function test_too_few_input_args
+        assert_suspend_msg(@suspend_too_few_input_args, "Opcode [0AB1] declared 2 input args, but provided 1")
+    end
+
+    function test_too_many_input_args
+        assert_suspend_msg(@suspend_too_many_input_args, "Argument count 33 is out of supported range (32) of opcode [0AB1]")
+    end
+
+    function test_invalid_input_arg_type
+        assert_suspend_msg(@suspend_invalid_input_arg_type, "Invalid argument type '0xFF' in opcode [0AB1]")
+    end
 end
+
+:suspend_invalid_first_arg
+0AB1: 1.5 0
+assert(false) // unreachable
+
+:suspend_invalid_module_reference
+0AB1: "badmodule" 0
+assert(false) // unreachable
+
+:suspend_missing_module_export
+0AB1: "missing.mod@Missing" 0
+assert(false) // unreachable
+
+:suspend_invalid_param_count_type
+0AB1: @stub_for_errors 1.5
+assert(false) // unreachable
+
+:suspend_too_few_input_args
+0AB1: @stub_for_errors 2 1
+assert(false) // unreachable
+
+:suspend_too_many_input_args
+0AB1: @stub_for_errors 33 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+assert(false) // unreachable
+
+:stub_for_errors
+0AB2: ret 0
+
+:suspend_invalid_input_arg_type
+// 0AB1: 0 1 <0xFF invalid input arg type>
+hex
+    B1 0A 01 00 00 00 00 04 01 FF 00
+end
+assert(false) // unreachable
 
 
 function CHECK_BIT(value: int, bitIdx: int): logical

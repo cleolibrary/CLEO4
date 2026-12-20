@@ -475,13 +475,18 @@ class Text
                 {
                     SUSPEND_COMPAT("Too many format specifiers in format string %s", format);
                 }
+
+                // Match CLEO4 behavior: missing output slots are explicit null pointers.
+                // It crashes loudly when there is not enough output variables for the extracted values
+                // instead of silent memory corruption.
+                for (int j = i; j < 35; j++)
+                {
+                    outputParams[j] = nullptr;
+                }
                 break;
             }
 
-            if (formatTokenType == DT_END)
-            {
-                SUSPEND_COMPAT("Too many variables for format string %s", format);
-            }
+            // Extra output variables are ignored and left unmodified to match sscanf behavior.
 
             if (IsVarString(paramType))
             {
