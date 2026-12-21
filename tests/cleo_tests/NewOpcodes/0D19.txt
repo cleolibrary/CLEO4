@@ -1,0 +1,151 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D19'
+test("0D19 (get_normalised_quat)", tests)
+terminate_this_custom_script
+
+function tests
+    int base = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should scale a non-unit quaternion to unit length", test_normalise)
+    it("should leave the source quaternion unchanged", test_source_unchanged)
+    it("should turn a zero quaternion into the identity quaternion", test_zero)
+    it("should normalise after many chained rotations", test_chained_drift)
+    it("should work on the plugin's internal quat slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        base = allocate_memory {size} 32
+    return
+
+    :cleanup
+        free_memory {address} base
+        base = 0
+    return
+
+    function test_normalise(base: int)
+        int dst = base + 16
+
+        set_quat(base, 1.0, 1.0, 1.0, 1.0)
+        dst = get_normalised_quat {quat} base
+        expect_quat(dst, 0.5, 0.5, 0.5, 0.5, 0.001)
+
+        set_quat(base, 0.0, 0.0, 0.0, 2.0)
+        dst = get_normalised_quat {quat} base
+        expect_quat(dst, 0.0, 0.0, 0.0, 1.0, 0.001)
+    end
+
+    function test_source_unchanged(base: int)
+        int dst = base + 16
+
+        set_quat(base, 0.0, 0.0, 0.0, 2.0)
+        dst = get_normalised_quat {quat} base
+        expect_quat(base, 0.0, 0.0, 0.0, 2.0, 0.001)
+        expect_quat(dst, 0.0, 0.0, 0.0, 1.0, 0.001)
+    end
+
+    function test_zero(base: int)
+        int dst = base + 16
+
+        set_quat(base, 0.0, 0.0, 0.0, 0.0)
+        dst = get_normalised_quat {quat} base
+        expect_quat(dst, 0.0, 0.0, 0.0, 1.0, 0.001)
+    end
+
+    function test_chained_drift
+        int q = allocate_memory {size} 16
+        int qNormalised = allocate_memory {size} 16
+        int i = 0
+        float x = 0.0
+        float y = 0.0
+        float z = 0.0
+        float w = 0.0
+        float lengthSq = 0.0
+        float term = 0.0
+
+        initialise_quat {quat} q {x} 0.0 {y} 0.0 {z} 0.0 {real} 1.0
+        while i < 10000
+            rotate_quat_on_axis {quat} q {x} 1.0 {y} 2.0 {z} 3.0 {angle} 37.0 {combineOp} 2
+            i += 1
+        end
+
+        x, y, z, w = get_quat_elements {quat} q
+        lengthSq = x
+        lengthSq *= x
+        term = y
+        term *= y
+        lengthSq += term
+        term = z
+        term *= z
+        lengthSq += term
+        term = w
+        term *= w
+        lengthSq += term
+
+        // after 10000 turns the squared length stays close to 1 (measured ~0.999984)
+        assert_rangef(lengthSq, 0.999, 1.001)
+
+        qNormalised = get_normalised_quat {quat} q
+        x, y, z, w = get_quat_elements {quat} qNormalised
+        lengthSq = x
+        lengthSq *= x
+        term = y
+        term *= y
+        lengthSq += term
+        term = z
+        term *= z
+        lengthSq += term
+        term = w
+        term *= w
+        lengthSq += term
+
+        // normalising puts it back to unit length
+        assert_rangef(lengthSq, 0.999999, 1.000001)
+
+        free_memory {address} q
+        free_memory {address} qNormalised
+    end
+    function test_slots
+        int dst = 2
+        initialise_quat {quat} 1 {x} 1.0 {y} 1.0 {z} 1.0 {real} 1.0
+        dst = get_normalised_quat {quat} 1
+        expect_quat(2, 0.5, 0.5, 0.5, 0.5, 0.001)
+        expect_quat(1, 1.0, 1.0, 1.0, 1.0, 0.001)
+    end
+    function test_invalid_pointer
+        int dst = 2
+        dst = get_normalised_quat {quat} 0
+        dst = get_normalised_quat {quat} 11
+    end
+end
+
+function set_quat(base: int, x: float, y: float, z: float, w: float)
+    initialise_quat {quat} base {x} x {y} y {z} z {real} w
+end
+
+function expect_quat(base: int, expectedX: float, expectedY: float, expectedZ: float, expectedW: float, tolerance: float)
+    float x = 0.0
+    float y = 0.0
+    float z = 0.0
+    float w = 0.0
+    x, y, z, w = get_quat_elements {quat} base
+    assert_float_near(x, expectedX, tolerance)
+    assert_float_near(y, expectedY, tolerance)
+    assert_float_near(z, expectedZ, tolerance)
+    assert_float_near(w, expectedW, tolerance)
+end
+
+function assert_float_near(actual: float, expected: float, tolerance: float)
+    float minValue = 0.0
+    float maxValue = 0.0
+    minValue = expected
+    minValue -= tolerance
+    maxValue = expected
+    maxValue += tolerance
+    assert_rangef(actual, minValue, maxValue)
+end

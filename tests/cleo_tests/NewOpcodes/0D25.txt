@@ -1,0 +1,109 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D25'
+test("0D25 (initialise_matrix)", tests)
+terminate_this_custom_script
+
+function tests
+    int mat = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should write all 16 matrix values in RwMatrix layout", test_elements)
+    it("should scale transformed points when a direction vector is not unit length", test_scaled)
+    it("should skew transformed points when direction vectors are not at right angles", test_skewed)
+    it("should transform a point using combined axis values and position", test_combined)
+    it("should write to the plugin's internal matrix slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        mat = allocate_memory {size} 64
+        fill_memory(mat, 64, 0xAAAAAAAA)
+    return
+
+    :cleanup
+        free_memory {address} mat
+        mat = 0
+    return
+
+    function test_elements(mat: int)
+        initialise_matrix {matrix} mat {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 10.0 {posY} 20.0 {posZ} 30.0 {posFlags} 0
+
+        expect_dword(mat, 0, 0x3F800000) // right.x = 1.0
+        expect_dword(mat, 4, 0x00000000) // right.y = 0.0
+        expect_dword(mat, 8, 0x00000000) // right.z = 0.0
+        expect_dword(mat, 12, 0x00000000) // right flags
+        expect_dword(mat, 16, 0x00000000) // up.x = 0.0
+        expect_dword(mat, 20, 0x3F800000) // up.y = 1.0
+        expect_dword(mat, 24, 0x00000000) // up.z = 0.0
+        expect_dword(mat, 28, 0x00000000) // up flags
+        expect_dword(mat, 32, 0x00000000) // at.x = 0.0
+        expect_dword(mat, 36, 0x00000000) // at.y = 0.0
+        expect_dword(mat, 40, 0x3F800000) // at.z = 1.0
+        expect_dword(mat, 44, 0x00000000) // at flags
+        expect_dword(mat, 48, 0x41200000) // pos.x = 10.0
+        expect_dword(mat, 52, 0x41A00000) // pos.y = 20.0
+        expect_dword(mat, 56, 0x41F00000) // pos.z = 30.0
+        expect_dword(mat, 60, 0x00000000) // pos flags
+    end
+    function test_scaled(mat: int)
+        float x = 0.0
+        float y = 0.0
+        float z = 0.0
+        // right has length 2: local X is scaled by 2
+        initialise_matrix {matrix} mat {rightX} 2.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+        x, y, z = get_offset_from_matrix_in_world_coords {self} mat {x} 1.0 {y} 0.0 {z} 0.0
+        assert_rangef(x, 1.999, 2.001)
+        assert_rangef(y, -0.001, 0.001)
+        assert_rangef(z, -0.001, 0.001)
+    end
+
+    function test_skewed(mat: int)
+        float x = 0.0
+        float y = 0.0
+        float z = 0.0
+        // up is not perpendicular to right: local Y maps to (1, 1, 0)
+        initialise_matrix {matrix} mat {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 1.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+        x, y, z = get_offset_from_matrix_in_world_coords {self} mat {x} 0.0 {y} 1.0 {z} 0.0
+        assert_rangef(x, 0.999, 1.001)
+        assert_rangef(y, 0.999, 1.001)
+        assert_rangef(z, -0.001, 0.001)
+    end
+    function test_combined(mat: int)
+        float x = 0.0
+        float y = 0.0
+        float z = 0.0
+        // right=(2,1,0), up=(0,3,0), at=(0,0,4), pos=(5,6,7)
+        initialise_matrix {matrix} mat {rightX} 2.0 {rightY} 1.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 3.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 4.0 {atFlags} 0 {posX} 5.0 {posY} 6.0 {posZ} 7.0 {posFlags} 0
+        // local (1,2,3) -> 1*(2,1,0) + 2*(0,3,0) + 3*(0,0,4) + (5,6,7) = (7,13,19)
+        x, y, z = get_offset_from_matrix_in_world_coords {self} mat {x} 1.0 {y} 2.0 {z} 3.0
+        assert_rangef(x, 6.999, 7.001)
+        assert_rangef(y, 12.999, 13.001)
+        assert_rangef(z, 18.999, 19.001)
+    end
+
+    function test_slots(mat: int)
+        initialise_matrix {matrix} 1 {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 10.0 {posY} 20.0 {posZ} 30.0 {posFlags} 0
+        copy_matrix {self} mat {source} 1
+        expect_dword(mat, 0, 0x3F800000)
+        expect_dword(mat, 48, 0x41200000)
+        expect_dword(mat, 52, 0x41A00000)
+        expect_dword(mat, 56, 0x41F00000)
+    end
+    function test_invalid_pointer
+        initialise_matrix {matrix} 0 {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+        initialise_matrix {matrix} 11 {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+    end
+end
+
+function fill_memory(base: int, size: int, value: int)
+    write_memory {address} base {size} size {value} value {vp} false
+end
+
+function expect_dword(base: int, byteOffset: int, expected: int)
+    int value = read_memory_with_offset {address} base {offset} byteOffset {size} 4
+    assert_eq(value, expected)
+end

@@ -1,0 +1,94 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D08'
+test("0D08 (set_matrix_rotation)", tests)
+terminate_this_custom_script
+
+function tests
+    int mat = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should set rotation from radians and keep the position", test_rotation)
+    it("should work on the plugin's internal matrix slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        mat = allocate_memory {size} 64
+        initialise_matrix {matrix} mat {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 5.0 {posY} 6.0 {posZ} 7.0 {posFlags} 0
+    return
+
+    :cleanup
+        free_memory {address} mat
+        mat = 0
+    return
+
+    function test_rotation(mat: int)
+        float x = 0.0
+        float y = 0.0
+        float z = 0.0
+
+        set_matrix_rotation {self} mat {rotationX} 0.0 {rotationY} 0.0 {rotationZ} 0.0
+        expect_angles(mat, 0.0, 0.0, 270.0, 0.1)
+
+        x, y, z = get_matrix_position {matrix} mat
+        assert_rangef(x, 4.999, 5.001)
+        assert_rangef(y, 5.999, 6.001)
+        assert_rangef(z, 6.999, 7.001)
+
+        set_matrix_rotation {self} mat {rotationX} 0.5236 {rotationY} 0.0 {rotationZ} 0.0
+        expect_angles(mat, 0.0, 330.0, 270.0, 0.1)
+
+        set_matrix_rotation {self} mat {rotationX} 0.0 {rotationY} 0.3491 {rotationZ} 0.0
+        expect_angles(mat, 20.0, 0.0, 270.0, 0.1)
+
+        set_matrix_rotation {self} mat {rotationX} 0.0 {rotationY} 0.0 {rotationZ} 0.7854
+        expect_angles(mat, 0.0, 0.0, 315.0, 0.1)
+
+        set_matrix_rotation {self} mat {rotationX} 0.5236 {rotationY} 0.3491 {rotationZ} 0.7854
+        expect_angles(mat, 17.23, 330.0, 325.32, 0.5)
+    end
+    function test_slots
+        float x = 0.0
+        float y = 0.0
+        float z = 0.0
+        initialise_matrix {matrix} 1 {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 5.0 {posY} 6.0 {posZ} 7.0 {posFlags} 0
+        set_matrix_rotation {self} 1 {rotationX} 0.0 {rotationY} 0.0 {rotationZ} 0.0
+        expect_angles(1, 0.0, 0.0, 270.0, 0.1)
+        x, y, z = get_matrix_position {matrix} 1
+        assert_rangef(x, 4.999, 5.001)
+        assert_rangef(y, 5.999, 6.001)
+        assert_rangef(z, 6.999, 7.001)
+    end
+    function test_invalid_pointer
+        set_matrix_rotation {self} 0 {rotationX} 0.0 {rotationY} 0.0 {rotationZ} 0.0
+        set_matrix_rotation {self} 11 {rotationX} 0.0 {rotationY} 0.0 {rotationZ} 0.0
+    end
+end
+
+function expect_angles(mat: int, expectedX: float, expectedY: float, expectedZ: float, tolerance: float)
+    float xAngle = 0.0
+    float yAngle = 0.0
+    float zAngle = 0.0
+
+    xAngle = get_matrix_x_angle {self} mat
+    yAngle = get_matrix_y_angle {self} mat
+    zAngle = get_matrix_z_angle {self} mat
+
+    assert_float_near(xAngle, expectedX, tolerance)
+    assert_float_near(yAngle, expectedY, tolerance)
+    assert_float_near(zAngle, expectedZ, tolerance)
+end
+
+function assert_float_near(actual: float, expected: float, tolerance: float)
+    float minValue = 0.0
+    float maxValue = 0.0
+    minValue = expected
+    minValue -= tolerance
+    maxValue = expected
+    maxValue += tolerance
+    assert_rangef(actual, minValue, maxValue)
+end

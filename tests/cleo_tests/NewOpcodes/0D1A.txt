@@ -1,0 +1,111 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D1A'
+test("0D1A (multiply_quats)", tests)
+terminate_this_custom_script
+
+function tests
+    int base = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should multiply a quaternion by the identity quaternion", test_identity)
+    it("should compose two 90 degree turns into 180 degrees", test_compose)
+    it("should preserve multiplication order for non-commuting quaternions", test_order)
+    it("should work on the plugin's internal quat slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        base = allocate_memory {size} 48
+    return
+
+    :cleanup
+        free_memory {address} base
+        base = 0
+    return
+
+    function test_identity(base: int)
+        int q1 = base
+        int q2 = base + 16
+        int res = base + 32
+
+        set_quat(q1, 0.0, 0.0, 0.0, 1.0)
+        set_quat(q2, 0.0, 0.0, 0.70710678, 0.70710678)
+        res = multiply_quats {quat1} q1 {quat2} q2
+        expect_quat(res, 0.0, 0.0, 0.70710678, 0.70710678, 0.001)
+    end
+
+    function test_compose(base: int)
+        int q1 = base
+        int q2 = base + 16
+        int res = base + 32
+
+        set_quat(q1, 0.0, 0.0, 0.70710678, 0.70710678)
+        set_quat(q2, 0.0, 0.0, 0.70710678, 0.70710678)
+        res = multiply_quats {quat1} q1 {quat2} q2
+        expect_quat(res, 0.0, 0.0, 1.0, 0.0, 0.001)
+    end
+
+    function test_order(base: int)
+        int qX = base
+        int qY = base + 16
+        int res = base + 32
+
+        set_quat(qX, 0.70710678, 0.0, 0.0, 0.70710678)
+        set_quat(qY, 0.0, 0.70710678, 0.0, 0.70710678)
+
+        // X 90 * Y 90
+        res = multiply_quats {quat1} qX {quat2} qY
+        expect_quat(res, 0.5, 0.5, 0.5, 0.5, 0.001)
+
+        // Y 90 * X 90 differs: z component is negated
+        res = multiply_quats {quat1} qY {quat2} qX
+        expect_quat(res, 0.5, 0.5, -0.5, 0.5, 0.001)
+
+        // right identity: X * identity = X
+        set_quat(qY, 0.0, 0.0, 0.0, 1.0)
+        res = multiply_quats {quat1} qX {quat2} qY
+        expect_quat(res, 0.70710678, 0.0, 0.0, 0.70710678, 0.001)
+    end
+    function test_slots
+        int res = 3
+        initialise_quat {quat} 1 {x} 0.0 {y} 0.0 {z} 0.70710678 {real} 0.70710678
+        initialise_quat {quat} 2 {x} 0.0 {y} 0.0 {z} 0.70710678 {real} 0.70710678
+        res = multiply_quats {quat1} 1 {quat2} 2
+        expect_quat(3, 0.0, 0.0, 1.0, 0.0, 0.002)
+    end
+    function test_invalid_pointer
+        int res = 3
+        res = multiply_quats {quat1} 0 {quat2} 0
+        res = multiply_quats {quat1} 11 {quat2} 11
+    end
+end
+
+function set_quat(base: int, x: float, y: float, z: float, w: float)
+    initialise_quat {quat} base {x} x {y} y {z} z {real} w
+end
+
+function expect_quat(base: int, expectedX: float, expectedY: float, expectedZ: float, expectedW: float, tolerance: float)
+    float x = 0.0
+    float y = 0.0
+    float z = 0.0
+    float w = 0.0
+    x, y, z, w = get_quat_elements {quat} base
+    assert_float_near(x, expectedX, tolerance)
+    assert_float_near(y, expectedY, tolerance)
+    assert_float_near(z, expectedZ, tolerance)
+    assert_float_near(w, expectedW, tolerance)
+end
+
+function assert_float_near(actual: float, expected: float, tolerance: float)
+    float minValue = 0.0
+    float maxValue = 0.0
+    minValue = expected
+    minValue -= tolerance
+    maxValue = expected
+    maxValue += tolerance
+    assert_rangef(actual, minValue, maxValue)
+end

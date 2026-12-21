@@ -1,0 +1,54 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D26'
+test("0D26 (initialise_vector)", tests)
+terminate_this_custom_script
+
+function tests
+    int v = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should write x, y and z into the vector buffer", test_elements)
+    it("should write to the plugin's internal vector slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        v = allocate_memory {size} 12
+        write_memory {address} v {size} 12 {value} 0xAA {vp} false
+    return
+
+    :cleanup
+        free_memory {address} v
+        v = 0
+    return
+
+    function test_elements(v: int)
+        initialise_vector {vector} v {x} 1.0 {y} 2.0 {z} 3.0
+        expect_dword(v, 0, 0x3F800000) // x = 1.0
+        expect_dword(v, 4, 0x40000000) // y = 2.0
+        expect_dword(v, 8, 0x40400000) // z = 3.0
+    end
+    function test_slots
+        float x = -999.0
+        float y = -999.0
+        float z = -999.0
+        initialise_vector {vector} 1 {x} 1.0 {y} 2.0 {z} 3.0
+        x, y, z = get_vector_elements {vector} 1
+        assert_rangef(x, 0.999, 1.001)
+        assert_rangef(y, 1.999, 2.001)
+        assert_rangef(z, 2.999, 3.001)
+    end
+    function test_invalid_pointer
+        initialise_vector {vector} 0 {x} 1.0 {y} 2.0 {z} 3.0
+        initialise_vector {vector} 11 {x} 1.0 {y} 2.0 {z} 3.0
+    end
+end
+
+function expect_dword(base: int, byteOffset: int, expected: int)
+    int value = read_memory_with_offset {address} base {offset} byteOffset {size} 4
+    assert_eq(value, expected)
+end

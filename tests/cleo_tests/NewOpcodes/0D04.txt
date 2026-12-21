@@ -1,0 +1,96 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D04'
+test("0D04 (get_matrix_z_angle)", tests)
+terminate_this_custom_script
+
+function tests
+    int mat = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should report 270 for a matrix facing north", test_north)
+    it("should report 315 for a matrix rotated 45 degrees", test_rotated)
+    it("should report the other quadrants", test_quadrants)
+    it("should report the cardinal headings 0, 90 and 180", test_boundaries)
+    it("should work on the plugin's internal matrix slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        mat = allocate_memory {size} 64
+    return
+
+    :cleanup
+        free_memory {address} mat
+        mat = 0
+    return
+
+    function test_north(mat: int)
+        float zAngle = -1.0
+        set_identity(mat)
+        zAngle = get_matrix_z_angle {self} mat
+        assert_rangef(zAngle, 269.95, 270.05)
+    end
+
+    function test_rotated(mat: int)
+        float zAngle = -1.0
+        set_identity(mat)
+        set_matrix_z_rotation {matrix} mat {angle} 45.0
+        zAngle = get_matrix_z_angle {self} mat
+        assert_rangef(zAngle, 314.95, 315.05)
+    end
+
+    function test_quadrants(mat: int)
+        float zAngle = -1.0
+
+        set_identity(mat)
+        set_matrix_z_rotation {matrix} mat {angle} 135.0
+        zAngle = get_matrix_z_angle {self} mat
+        assert_rangef(zAngle, 44.95, 45.05)
+
+        set_identity(mat)
+        set_matrix_z_rotation {matrix} mat {angle} -45.0
+        zAngle = get_matrix_z_angle {self} mat
+        assert_rangef(zAngle, 224.95, 225.05)
+    end
+
+    function test_boundaries(mat: int)
+        float zAngle = -1.0
+
+        // east: right=(0,1,0) -> 0
+        initialise_matrix {matrix} mat {rightX} 0.0 {rightY} 1.0 {rightZ} 0.0 {rightFlags} 0 {upX} -1.0 {upY} 0.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+        zAngle = get_matrix_z_angle {self} mat
+        assert_rangef(zAngle, -0.05, 0.05)
+
+        // heading 90: right=(-1,0,0) -> 90
+        initialise_matrix {matrix} mat {rightX} -1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} -1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+        zAngle = get_matrix_z_angle {self} mat
+        assert_rangef(zAngle, 89.95, 90.05)
+
+        // heading 180: right=(0,-1,0) -> 180
+        initialise_matrix {matrix} mat {rightX} 0.0 {rightY} -1.0 {rightZ} 0.0 {rightFlags} 0 {upX} 1.0 {upY} 0.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+        zAngle = get_matrix_z_angle {self} mat
+        assert_rangef(zAngle, 179.95, 180.05)
+    end
+
+    function test_slots
+        float zAngle = -1.0
+        initialise_matrix {matrix} 1 {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+        set_matrix_z_rotation {matrix} 1 {angle} 45.0
+        zAngle = get_matrix_z_angle {self} 1
+        assert_rangef(zAngle, 314.95, 315.05)
+    end
+
+    function test_invalid_pointer
+        float zAngle = -1.0
+        zAngle = get_matrix_z_angle {self} 0
+        zAngle = get_matrix_z_angle {self} 11
+    end
+end
+
+function set_identity(base: int)
+    initialise_matrix {matrix} base {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+end

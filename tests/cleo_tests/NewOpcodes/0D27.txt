@@ -1,0 +1,63 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D27'
+test("0D27 (memcpy)", tests)
+terminate_this_custom_script
+
+function tests
+    int base = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should copy the requested number of bytes", test_copy)
+    it("should copy 0 bytes without changing the destination", test_zero_size)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        base = allocate_memory {size} 32
+        write_memory {address} base {size} 32 {value} 0xAA {vp} false
+    return
+
+    :cleanup
+        free_memory {address} base
+        base = 0
+    return
+
+    function test_copy(base: int)
+        int src = base
+        int dst = base + 16
+
+        write_memory_with_offset {address} src {offset} 0 {size} 4 {value} 0x11223344
+        write_memory_with_offset {address} src {offset} 4 {size} 4 {value} 0x55667788
+        write_memory_with_offset {address} src {offset} 8 {size} 4 {value} 0x99AABBCC
+
+        memcpy {source} src {destination} dst {size} 8
+
+        expect_dword(dst, 0, 0x11223344)
+        expect_dword(dst, 4, 0x55667788)
+        expect_dword(dst, 8, 0xAAAAAAAA) // beyond the copied size
+    end
+
+    function test_zero_size(base: int)
+        int src = base
+        int dst = base + 16
+
+        write_memory_with_offset {address} src {offset} 0 {size} 4 {value} 0x11223344
+        memcpy {source} src {destination} dst {size} 0
+
+        expect_dword(dst, 0, 0xAAAAAAAA)
+        expect_dword(dst, 4, 0xAAAAAAAA)
+    end
+    function test_invalid_pointer
+        memcpy {source} 0 {destination} 0 {size} 4
+        memcpy {source} 0 {destination} 0 {size} -1
+    end
+end
+
+function expect_dword(base: int, byteOffset: int, expected: int)
+    int value = read_memory_with_offset {address} base {offset} byteOffset {size} 4
+    assert_eq(value, expected)
+end

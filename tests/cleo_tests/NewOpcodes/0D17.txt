@@ -1,0 +1,122 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D17'
+test("0D17 (set_quat_from_matrix)", tests)
+terminate_this_custom_script
+
+function tests
+    int base = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should convert an identity matrix to the identity quaternion", test_identity)
+    it("should convert a 90 degree Z rotation to the matching quaternion", test_rotation)
+    it("should convert X, Y and combined rotations", test_axis_rotations)
+    it("should ignore the matrix position", test_position_ignored)
+    it("should work on the plugin's internal matrix and quat slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        base = allocate_memory {size} 96
+        // base + 0: matrix (64 bytes), base + 64 / + 80: two quaternions (16 bytes each)
+    return
+
+    :cleanup
+        free_memory {address} base
+        base = 0
+    return
+
+    function test_identity(base: int)
+        int mat = base
+        int q = base + 64
+
+        set_identity(mat)
+        set_quat_from_matrix {matrix} mat {quat} q
+        expect_quat(q, 0.0, 0.0, 0.0, 1.0, 0.001)
+    end
+
+    function test_rotation(base: int)
+        int mat = base
+        int q = base + 64
+
+        set_identity(mat)
+        set_matrix_z_rotation {matrix} mat {angle} 90.0
+        set_quat_from_matrix {matrix} mat {quat} q
+        expect_quat(q, 0.0, 0.0, 0.70710678, 0.70710678, 0.002)
+    end
+
+    function test_position_ignored(base: int)
+        int mat = base
+        int qZero = base + 64
+        int qMoved = base + 80
+
+        // same rotation, first with zero position then with a non-zero position
+        set_identity(mat)
+        set_matrix_z_rotation {matrix} mat {angle} 90.0
+        set_quat_from_matrix {matrix} mat {quat} qZero
+        set_matrix_position {self} mat {x} 100.0 {y} -50.0 {z} 25.0
+        set_quat_from_matrix {matrix} mat {quat} qMoved
+
+        expect_quat(qZero, 0.0, 0.0, 0.70710678, 0.70710678, 0.002)
+        expect_quat(qMoved, 0.0, 0.0, 0.70710678, 0.70710678, 0.002)
+    end
+
+    function test_axis_rotations(base: int)
+        int mat = base
+        int q = base + 64
+
+        set_identity(mat)
+        set_matrix_x_rotation {matrix} mat {angle} 30.0
+        set_quat_from_matrix {matrix} mat {quat} q
+        expect_quat(q, 0.25881905, 0.0, 0.0, 0.96592583, 0.0005)
+
+        set_identity(mat)
+        set_matrix_y_rotation {matrix} mat {angle} 20.0
+        set_quat_from_matrix {matrix} mat {quat} q
+        expect_quat(q, 0.0, 0.17364818, 0.0, 0.98480775, 0.0005)
+
+        set_identity(mat)
+        set_matrix_rotation {self} mat {rotationX} 0.5236 {rotationY} 0.3491 {rotationZ} 0.7854
+        set_quat_from_matrix {matrix} mat {quat} q
+        expect_quat(q, 0.1712903, 0.25251958, 0.40555418, 0.86163757, 0.0005)
+    end
+    function test_slots
+        initialise_matrix {matrix} 1 {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+        set_matrix_z_rotation {matrix} 1 {angle} 90.0
+        set_quat_from_matrix {matrix} 1 {quat} 1
+        expect_quat(1, 0.0, 0.0, 0.70710678, 0.70710678, 0.002)
+    end
+    function test_invalid_pointer
+        set_quat_from_matrix {matrix} 0 {quat} 0
+        set_quat_from_matrix {matrix} 11 {quat} 11
+    end
+end
+
+function set_identity(base: int)
+    initialise_matrix {matrix} base {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+end
+
+function expect_quat(base: int, expectedX: float, expectedY: float, expectedZ: float, expectedW: float, tolerance: float)
+    float x = 0.0
+    float y = 0.0
+    float z = 0.0
+    float w = 0.0
+    x, y, z, w = get_quat_elements {quat} base
+    assert_float_near(x, expectedX, tolerance)
+    assert_float_near(y, expectedY, tolerance)
+    assert_float_near(z, expectedZ, tolerance)
+    assert_float_near(w, expectedW, tolerance)
+end
+
+function assert_float_near(actual: float, expected: float, tolerance: float)
+    float minValue = 0.0
+    float maxValue = 0.0
+    minValue = expected
+    minValue -= tolerance
+    maxValue = expected
+    maxValue += tolerance
+    assert_rangef(actual, minValue, maxValue)
+end

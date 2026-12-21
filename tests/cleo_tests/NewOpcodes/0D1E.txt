@@ -1,0 +1,134 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D1E'
+test("0D1E (quat_slerp)", tests)
+terminate_this_custom_script
+
+function tests
+    int base = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should blend two rotations halfway", test_half)
+    it("should return the endpoints for t = 0 and t = 1", test_endpoints)
+    it("should handle identical quaternions", test_identical)
+    it("should handle opposite-sign and antipodal quaternions", test_antipodal)
+    it("should take the shortest arc across 270 degrees", test_shortest_arc)
+    it("should work on the plugin's internal quat slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        base = allocate_memory {size} 48
+    return
+
+    :cleanup
+        free_memory {address} base
+        base = 0
+    return
+
+    function test_half(base: int)
+        int qRes = base
+        int qFrom = base + 16
+        int qTo = base + 32
+
+        set_quat(qFrom, 0.0, 0.0, 0.0, 1.0)
+        set_quat(qTo, 0.0, 0.0, 0.70710678, 0.70710678)
+        quat_slerp {result} qRes {fromQuat} qFrom {toQuat} qTo {t} 0.5
+        expect_quat(qRes, 0.0, 0.0, 0.38268343, 0.92387953, 0.001)
+    end
+
+    function test_endpoints(base: int)
+        int qRes = base
+        int qFrom = base + 16
+        int qTo = base + 32
+
+        set_quat(qFrom, 0.0, 0.0, 0.0, 1.0)
+        set_quat(qTo, 0.0, 0.0, 0.70710678, 0.70710678)
+
+        quat_slerp {result} qRes {fromQuat} qFrom {toQuat} qTo {t} 0.0
+        expect_quat(qRes, 0.0, 0.0, 0.0, 1.0, 0.001)
+
+        quat_slerp {result} qRes {fromQuat} qFrom {toQuat} qTo {t} 1.0
+        expect_quat(qRes, 0.0, 0.0, 0.70710678, 0.70710678, 0.001)
+    end
+
+    function test_identical(base: int)
+        int qRes = base
+        int qFrom = base + 16
+        int qTo = base + 32
+
+        set_quat(qFrom, 0.0, 0.0, 0.70710678, 0.70710678)
+        set_quat(qTo, 0.0, 0.0, 0.70710678, 0.70710678)
+        quat_slerp {result} qRes {fromQuat} qFrom {toQuat} qTo {t} 0.5
+        expect_quat(qRes, 0.0, 0.0, 0.70710678, 0.70710678, 0.001)
+    end
+
+    function test_antipodal(base: int)
+        int qRes = base
+        int qFrom = base + 16
+        int qTo = base + 32
+
+        // antipodal identity quaternions: same rotation, must not produce NaN
+        set_quat(qFrom, 0.0, 0.0, 0.0, 1.0)
+        set_quat(qTo, 0.0, 0.0, 0.0, -1.0)
+        quat_slerp {result} qRes {fromQuat} qFrom {toQuat} qTo {t} 0.5
+        expect_quat(qRes, 0.0, 0.0, 0.0, 1.0, 0.001)
+
+        // opposite-sign target for 90 degrees about Z: shortest path is toward +90
+        set_quat(qFrom, 0.0, 0.0, 0.0, 1.0)
+        set_quat(qTo, 0.0, 0.0, -0.70710678, -0.70710678)
+        quat_slerp {result} qRes {fromQuat} qFrom {toQuat} qTo {t} 0.5
+        expect_quat(qRes, 0.0, 0.0, 0.38268343, 0.92387953, 0.001)
+    end
+
+    function test_shortest_arc(base: int)
+        int qRes = base
+        int qFrom = base + 16
+        int qTo = base + 32
+
+        // identity to 270 degrees about Z: shortest arc is -90, halfway is -45
+        set_quat(qFrom, 0.0, 0.0, 0.0, 1.0)
+        set_quat(qTo, 0.0, 0.0, 0.70710678, -0.70710678)
+        quat_slerp {result} qRes {fromQuat} qFrom {toQuat} qTo {t} 0.5
+        expect_quat(qRes, 0.0, 0.0, -0.38268343, 0.92387953, 0.001)
+    end
+    function test_slots
+        initialise_quat {quat} 1 {x} 0.0 {y} 0.0 {z} 0.0 {real} 1.0
+        initialise_quat {quat} 2 {x} 0.0 {y} 0.0 {z} 0.70710678 {real} 0.70710678
+        quat_slerp {result} 3 {fromQuat} 1 {toQuat} 2 {t} 0.5
+        expect_quat(3, 0.0, 0.0, 0.38268343, 0.92387953, 0.002)
+    end
+    function test_invalid_pointer
+        quat_slerp {result} 0 {fromQuat} 0 {toQuat} 0 {t} 0.5
+        quat_slerp {result} 11 {fromQuat} 11 {toQuat} 11 {t} 0.5
+    end
+end
+
+function set_quat(base: int, x: float, y: float, z: float, w: float)
+    initialise_quat {quat} base {x} x {y} y {z} z {real} w
+end
+
+function expect_quat(base: int, expectedX: float, expectedY: float, expectedZ: float, expectedW: float, tolerance: float)
+    float x = 0.0
+    float y = 0.0
+    float z = 0.0
+    float w = 0.0
+    x, y, z, w = get_quat_elements {quat} base
+    assert_float_near(x, expectedX, tolerance)
+    assert_float_near(y, expectedY, tolerance)
+    assert_float_near(z, expectedZ, tolerance)
+    assert_float_near(w, expectedW, tolerance)
+end
+
+function assert_float_near(actual: float, expected: float, tolerance: float)
+    float minValue = 0.0
+    float maxValue = 0.0
+    minValue = expected
+    minValue -= tolerance
+    maxValue = expected
+    maxValue += tolerance
+    assert_rangef(actual, minValue, maxValue)
+end

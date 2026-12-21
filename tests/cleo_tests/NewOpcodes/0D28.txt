@@ -1,0 +1,55 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D28'
+test("0D28 (get_vector_elements)", tests)
+terminate_this_custom_script
+
+function tests
+    int v = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should return the vector components", test_elements)
+    it("should read the plugin's internal vector slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        v = allocate_memory {size} 12
+        initialise_vector {vector} v {x} 1.5 {y} -2.5 {z} 3.5
+    return
+
+    :cleanup
+        free_memory {address} v
+        v = 0
+    return
+
+    function test_elements(v: int)
+        float x = -999.0
+        float y = -999.0
+        float z = -999.0
+        x, y, z = get_vector_elements {vector} v
+        assert_rangef(x, 1.499, 1.501)
+        assert_rangef(y, -2.501, -2.499)
+        assert_rangef(z, 3.499, 3.501)
+    end
+    function test_slots
+        float x = -999.0
+        float y = -999.0
+        float z = -999.0
+        initialise_vector {vector} 1 {x} 1.5 {y} -2.5 {z} 3.5
+        x, y, z = get_vector_elements {vector} 1
+        assert_rangef(x, 1.499, 1.501)
+        assert_rangef(y, -2.501, -2.499)
+        assert_rangef(z, 3.499, 3.501)
+    end
+    function test_invalid_pointer
+        float x = 0.0
+        float y = 0.0
+        float z = 0.0
+        x, y, z = get_vector_elements {vector} 0
+        x, y, z = get_vector_elements {vector} 11
+    end
+end

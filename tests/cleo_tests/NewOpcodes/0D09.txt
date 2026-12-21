@@ -1,0 +1,93 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D09'
+test("0D09 (copy_matrix)", tests)
+terminate_this_custom_script
+
+function tests
+    int base = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should copy the source matrix into the destination (first argument)", test_copy)
+    it("should work on the plugin's internal matrix slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        base = allocate_memory {size} 128
+        fill_memory(base, 128, 0xAAAAAAAA)
+    return
+
+    :cleanup
+        free_memory {address} base
+        base = 0
+    return
+
+    function test_copy(base: int)
+        int destination = base
+        int source = base + 64
+
+        // source holds a known matrix; destination is still the 0xAAAAAAAA sentinel
+        initialise_matrix {matrix} source {rightX} 1.0 {rightY} 2.0 {rightZ} 3.0 {rightFlags} 0 {upX} 4.0 {upY} 5.0 {upZ} 6.0 {upFlags} 0 {atX} 7.0 {atY} 8.0 {atZ} 9.0 {atFlags} 0 {posX} 10.0 {posY} 11.0 {posZ} 12.0 {posFlags} 0
+        copy_matrix {self} destination {source} source
+
+        expect_dword(destination, 0, 0x3F800000) // right.x = 1.0
+        expect_dword(destination, 4, 0x40000000) // right.y = 2.0
+        expect_dword(destination, 8, 0x40400000) // right.z = 3.0
+        expect_dword(destination, 12, 0x00000000) // right flags
+        expect_dword(destination, 16, 0x40800000) // up.x = 4.0
+        expect_dword(destination, 20, 0x40A00000) // up.y = 5.0
+        expect_dword(destination, 24, 0x40C00000) // up.z = 6.0
+        expect_dword(destination, 32, 0x40E00000) // at.x = 7.0
+        expect_dword(destination, 36, 0x41000000) // at.y = 8.0
+        expect_dword(destination, 40, 0x41100000) // at.z = 9.0
+        expect_dword(destination, 48, 0x41200000) // pos.x = 10.0
+        expect_dword(destination, 52, 0x41300000) // pos.y = 11.0
+        expect_dword(destination, 56, 0x41400000) // pos.z = 12.0
+        expect_dword(destination, 60, 0x00000000) // pos flags
+
+        expect_dword(source, 0, 0x3F800000) // source unchanged
+        expect_dword(source, 48, 0x41200000)
+        expect_memory_equal(destination, source, 64)
+    end
+    function test_slots(base: int)
+        int buf1 = base
+        int buf2 = base + 64
+
+        initialise_matrix {matrix} 1 {rightX} 1.0 {rightY} 2.0 {rightZ} 3.0 {rightFlags} 0 {upX} 4.0 {upY} 5.0 {upZ} 6.0 {upFlags} 0 {atX} 7.0 {atY} 8.0 {atZ} 9.0 {atFlags} 0 {posX} 10.0 {posY} 11.0 {posZ} 12.0 {posFlags} 0
+        copy_matrix {self} buf1 {source} 1
+        expect_dword(buf1, 0, 0x3F800000)
+        expect_dword(buf1, 4, 0x40000000)
+
+        // buffer -> slot 2 -> buffer 2
+        copy_matrix {self} 2 {source} buf1
+        copy_matrix {self} buf2 {source} 2
+        expect_memory_equal(buf1, buf2, 64)
+    end
+    function test_invalid_pointer
+        copy_matrix {self} 0 {source} 0
+        copy_matrix {self} 11 {source} 11
+    end
+end
+
+function fill_memory(base: int, size: int, value: int)
+    write_memory {address} base {size} size {value} value {vp} false
+end
+
+function expect_dword(base: int, byteOffset: int, expected: int)
+    int value = read_memory_with_offset {address} base {offset} byteOffset {size} 4
+    assert_eq(value, expected)
+end
+
+function expect_memory_equal(a: int, b: int, size: int)
+    int byteOffset = 0
+    while byteOffset < size
+        int va = read_memory_with_offset {address} a {offset} byteOffset {size} 4
+        int vb = read_memory_with_offset {address} b {offset} byteOffset {size} 4
+        assert_eq(vb, va)
+        byteOffset += 4
+    end
+end

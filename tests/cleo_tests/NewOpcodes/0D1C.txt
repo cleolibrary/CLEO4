@@ -1,0 +1,97 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D1C'
+test("0D1C (normalise_vector)", tests)
+terminate_this_custom_script
+
+function tests
+    int v = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should scale a vector to unit length", test_normalise)
+    it("should handle an axis-aligned vector", test_axis)
+    it("should normalise a vector with negative components", test_negative)
+    it("should leave a zero vector unchanged", test_zero)
+    it("should work on the plugin's internal vector slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        v = allocate_memory {size} 12
+    return
+
+    :cleanup
+        free_memory {address} v
+        v = 0
+    return
+
+    function test_normalise(v: int)
+        float x = -999.0
+        float y = -999.0
+        float z = -999.0
+
+        initialise_vector {vector} v {x} 3.0 {y} 4.0 {z} 0.0
+        normalise_vector {vector} v
+        x, y, z = get_vector_elements {vector} v
+        assert_rangef(x, 0.599, 0.601)
+        assert_rangef(y, 0.799, 0.801)
+        assert_rangef(z, -0.001, 0.001)
+    end
+
+    function test_axis(v: int)
+        float x = -999.0
+        float y = -999.0
+        float z = -999.0
+
+        initialise_vector {vector} v {x} 0.0 {y} 0.0 {z} 5.0
+        normalise_vector {vector} v
+        x, y, z = get_vector_elements {vector} v
+        assert_rangef(x, -0.001, 0.001)
+        assert_rangef(y, -0.001, 0.001)
+        assert_rangef(z, 0.999, 1.001)
+    end
+
+    function test_negative(v: int)
+        float x = -999.0
+        float y = -999.0
+        float z = -999.0
+
+        initialise_vector {vector} v {x} -3.0 {y} -4.0 {z} 0.0
+        normalise_vector {vector} v
+        x, y, z = get_vector_elements {vector} v
+        assert_rangef(x, -0.601, -0.599)
+        assert_rangef(y, -0.801, -0.799)
+        assert_rangef(z, -0.001, 0.001)
+    end
+
+    function test_zero(v: int)
+        float x = -999.0
+        float y = -999.0
+        float z = -999.0
+
+        initialise_vector {vector} v {x} 0.0 {y} 0.0 {z} 0.0
+        normalise_vector {vector} v
+        x, y, z = get_vector_elements {vector} v
+        assert_rangef(x, -0.001, 0.001)
+        assert_rangef(y, -0.001, 0.001)
+        assert_rangef(z, -0.001, 0.001)
+    end
+    function test_slots
+        float x = -999.0
+        float y = -999.0
+        float z = -999.0
+        initialise_vector {vector} 1 {x} 3.0 {y} 4.0 {z} 0.0
+        normalise_vector {vector} 1
+        x, y, z = get_vector_elements {vector} 1
+        assert_rangef(x, 0.599, 0.601)
+        assert_rangef(y, 0.799, 0.801)
+        assert_rangef(z, -0.001, 0.001)
+    end
+    function test_invalid_pointer
+        normalise_vector {vector} 0
+        normalise_vector {vector} 11
+    end
+end

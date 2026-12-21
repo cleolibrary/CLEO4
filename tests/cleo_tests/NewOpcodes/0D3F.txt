@@ -1,0 +1,226 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D3F'
+test("0D3F (find_intersection_between_circles)", tests)
+terminate_this_custom_script
+
+function tests
+    it("should find two intersection points for overlapping circles", test_overlap)
+    it("should find the tangent point for touching circles", test_tangent)
+    it("should find the internally tangent point", test_internal_tangent)
+    it("should find the internally tangent point with the smaller circle first", test_internal_tangent_small_first)
+    it("should handle a zero-radius circle", test_zero_radius)
+    it("should handle asymmetric radii", test_asymmetric)
+    it("should handle circles on a diagonal", test_diagonal)
+    it("should handle diagonal tangency", test_diagonal_tangent)
+    it("should return zeroed points when circles do not intersect", test_no_intersection)
+    it("should return zeroed points when one circle is inside the other", test_contained)
+    it("should return zeroed points for concentric circles of different radii", test_concentric)
+    it("should return zeroed points for identical circles", test_identical)
+    it("should return zeroed points for negative radii", test_negative_radii)
+    return
+
+    function test_overlap
+        float p1x = -1.0
+        float p1y = -1.0
+        float p2x = -1.0
+        float p2y = -1.0
+
+        // circles r=10 at (0,0) and (10,0) cross at (5, +/-8.660254)
+        p1x, p1y, p2x, p2y = find_intersection_between_circles {x1} 0.0 {y1} 0.0 {r1} 10.0 {x2} 10.0 {y2} 0.0 {r2} 10.0
+        assert_result_true()
+        assert_rangef(p1x, 4.999, 5.001)
+        assert_rangef(p2x, 4.999, 5.001)
+        assert_rangef(p1y, 8.659, 8.662)
+        assert_rangef(p2y, -8.662, -8.659)
+    end
+
+    function test_tangent
+        float p1x = 666.0
+        float p1y = 666.0
+        float p2x = 666.0
+        float p2y = 666.0
+
+        // circles r=5 at (0,0) and (10,0) touch at (5,0)
+        p1x, p1y, p2x, p2y = find_intersection_between_circles {x1} 0.0 {y1} 0.0 {r1} 5.0 {x2} 10.0 {y2} 0.0 {r2} 5.0
+        assert_result_true()
+        assert_rangef(p1x, 4.999, 5.001)
+        assert_rangef(p1y, -0.001, 0.001)
+        assert_rangef(p2x, 4.999, 5.001)
+        assert_rangef(p2y, -0.001, 0.001)
+    end
+
+    function test_internal_tangent
+        float p1x = 666.0
+        float p1y = 666.0
+        float p2x = 666.0
+        float p2y = 666.0
+
+        // big r=10 at (0,0), small r=2 at (8,0): internally tangent at (10,0)
+        p1x, p1y, p2x, p2y = find_intersection_between_circles {x1} 0.0 {y1} 0.0 {r1} 10.0 {x2} 8.0 {y2} 0.0 {r2} 2.0
+        assert_result_true()
+        assert_rangef(p1x, 9.999, 10.001)
+        assert_rangef(p1y, -0.001, 0.001)
+        assert_rangef(p2x, 9.999, 10.001)
+        assert_rangef(p2y, -0.001, 0.001)
+    end
+
+    function test_internal_tangent_small_first
+        float p1x = 666.0
+        float p1y = 666.0
+        float p2x = 666.0
+        float p2y = 666.0
+
+        // small r=2 at (0,0), big r=10 at (8,0): internally tangent at (-2,0)
+        p1x, p1y, p2x, p2y = find_intersection_between_circles {x1} 0.0 {y1} 0.0 {r1} 2.0 {x2} 8.0 {y2} 0.0 {r2} 10.0
+        assert_result_true()
+        assert_rangef(p1x, -2.001, -1.999)
+        assert_rangef(p1y, -0.001, 0.001)
+        assert_rangef(p2x, -2.001, -1.999)
+        assert_rangef(p2y, -0.001, 0.001)
+    end
+
+    function test_zero_radius
+        float p1x = 666.0
+        float p1y = 666.0
+        float p2x = 666.0
+        float p2y = 666.0
+
+        // a zero-radius circle at (0,0) touching r=5 at (5,0)
+        p1x, p1y, p2x, p2y = find_intersection_between_circles {x1} 0.0 {y1} 0.0 {r1} 0.0 {x2} 5.0 {y2} 0.0 {r2} 5.0
+        assert_result_true()
+        assert_rangef(p1x, -0.001, 0.001)
+        assert_rangef(p1y, -0.001, 0.001)
+        assert_rangef(p2x, -0.001, 0.001)
+        assert_rangef(p2y, -0.001, 0.001)
+    end
+
+    function test_asymmetric
+        float p1x = 666.0
+        float p1y = 666.0
+        float p2x = 666.0
+        float p2y = 666.0
+
+        // r=10 at (0,0) and r=5 at (12,0)
+        p1x, p1y, p2x, p2y = find_intersection_between_circles {x1} 0.0 {y1} 0.0 {r1} 10.0 {x2} 12.0 {y2} 0.0 {r2} 5.0
+        assert_result_true()
+        assert_rangef(p1x, 9.124, 9.126)
+        assert_rangef(p1y, 4.090, 4.092)
+        assert_rangef(p2x, 9.124, 9.126)
+        assert_rangef(p2y, -4.092, -4.090)
+    end
+
+    function test_diagonal
+        float p1x = 666.0
+        float p1y = 666.0
+        float p2x = 666.0
+        float p2y = 666.0
+
+        // equal r=5 circles at (0,0) and (6,6)
+        p1x, p1y, p2x, p2y = find_intersection_between_circles {x1} 0.0 {y1} 0.0 {r1} 5.0 {x2} 6.0 {y2} 6.0 {r2} 5.0
+        assert_result_true()
+        assert_rangef(p1x, 1.128, 1.130)
+        assert_rangef(p1y, 4.870, 4.872)
+        assert_rangef(p2x, 4.870, 4.872)
+        assert_rangef(p2y, 1.128, 1.130)
+    end
+
+    function test_diagonal_tangent
+        float p1x = 666.0
+        float p1y = 666.0
+        float p2x = 666.0
+        float p2y = 666.0
+
+        // r=5 circles at (0,0) and (6,8) touch at (3,4)
+        p1x, p1y, p2x, p2y = find_intersection_between_circles {x1} 0.0 {y1} 0.0 {r1} 5.0 {x2} 6.0 {y2} 8.0 {r2} 5.0
+        assert_result_true()
+        assert_rangef(p1x, 2.999, 3.001)
+        assert_rangef(p1y, 3.999, 4.001)
+        assert_rangef(p2x, 2.999, 3.001)
+        assert_rangef(p2y, 3.999, 4.001)
+    end
+
+    function test_no_intersection
+        float p1x = 666.0
+        float p1y = 666.0
+        float p2x = 666.0
+        float p2y = 666.0
+
+        p1x, p1y, p2x, p2y = find_intersection_between_circles {x1} 0.0 {y1} 0.0 {r1} 10.0 {x2} 100.0 {y2} 0.0 {r2} 10.0
+        assert_result_false()
+        assert_rangef(p1x, -0.001, 0.001)
+        assert_rangef(p1y, -0.001, 0.001)
+        assert_rangef(p2x, -0.001, 0.001)
+        assert_rangef(p2y, -0.001, 0.001)
+    end
+
+    function test_contained
+        float p1x = 666.0
+        float p1y = 666.0
+        float p2x = 666.0
+        float p2y = 666.0
+
+        // distance 1, radii 10 and 1: the small circle is inside the big one
+        p1x, p1y, p2x, p2y = find_intersection_between_circles {x1} 0.0 {y1} 0.0 {r1} 10.0 {x2} 1.0 {y2} 0.0 {r2} 1.0
+        assert_result_false()
+        assert_rangef(p1x, -0.001, 0.001)
+        assert_rangef(p1y, -0.001, 0.001)
+        assert_rangef(p2x, -0.001, 0.001)
+        assert_rangef(p2y, -0.001, 0.001)
+    end
+
+    function test_concentric
+        float p1x = 666.0
+        float p1y = 666.0
+        float p2x = 666.0
+        float p2y = 666.0
+
+        // same centre, radii 10 and 2: one circle is inside the other
+        p1x, p1y, p2x, p2y = find_intersection_between_circles {x1} 5.0 {y1} 5.0 {r1} 10.0 {x2} 5.0 {y2} 5.0 {r2} 2.0
+        assert_result_false()
+        assert_rangef(p1x, -0.001, 0.001)
+        assert_rangef(p1y, -0.001, 0.001)
+        assert_rangef(p2x, -0.001, 0.001)
+        assert_rangef(p2y, -0.001, 0.001)
+    end
+
+    function test_identical
+        float p1x = 666.0
+        float p1y = 666.0
+        float p2x = 666.0
+        float p2y = 666.0
+
+        // identical circles have no two discrete intersection points
+        p1x, p1y, p2x, p2y = find_intersection_between_circles {x1} 0.0 {y1} 0.0 {r1} 5.0 {x2} 0.0 {y2} 0.0 {r2} 5.0
+        assert_result_false()
+        assert_rangef(p1x, -0.001, 0.001)
+        assert_rangef(p1y, -0.001, 0.001)
+        assert_rangef(p2x, -0.001, 0.001)
+        assert_rangef(p2y, -0.001, 0.001)
+    end
+
+    function test_negative_radii
+        float p1x = 666.0
+        float p1y = 666.0
+        float p2x = 666.0
+        float p2y = 666.0
+
+        // mixed signs
+        p1x, p1y, p2x, p2y = find_intersection_between_circles {x1} 0.0 {y1} 0.0 {r1} -5.0 {x2} 16.0 {y2} 0.0 {r2} 10.0
+        assert_result_false()
+        assert_rangef(p1x, -0.001, 0.001)
+        assert_rangef(p1y, -0.001, 0.001)
+        assert_rangef(p2x, -0.001, 0.001)
+        assert_rangef(p2y, -0.001, 0.001)
+
+        // both negative
+        p1x, p1y, p2x, p2y = find_intersection_between_circles {x1} 0.0 {y1} 0.0 {r1} -10.0 {x2} 3.0 {y2} 0.0 {r2} -5.0
+        assert_result_false()
+        assert_rangef(p1x, -0.001, 0.001)
+        assert_rangef(p1y, -0.001, 0.001)
+        assert_rangef(p2x, -0.001, 0.001)
+        assert_rangef(p2y, -0.001, 0.001)
+    end
+end

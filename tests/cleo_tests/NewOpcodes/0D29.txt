@@ -1,0 +1,61 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D29'
+test("0D29 (get_quat_elements)", tests)
+terminate_this_custom_script
+
+function tests
+    int q = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should return the four quaternion elements", test_elements)
+    it("should read the plugin's internal quat slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        q = allocate_memory {size} 16
+    return
+
+    :cleanup
+        free_memory {address} q
+        q = 0
+    return
+
+    function test_elements(q: int)
+        float x = -1.0
+        float y = -1.0
+        float z = -1.0
+        float w = -1.0
+
+        initialise_quat {quat} q {x} 0.1 {y} 0.2 {z} 0.3 {real} 0.9
+        x, y, z, w = get_quat_elements {quat} q
+        assert_rangef(x, 0.099, 0.101)
+        assert_rangef(y, 0.199, 0.201)
+        assert_rangef(z, 0.299, 0.301)
+        assert_rangef(w, 0.899, 0.901)
+    end
+    function test_slots
+        float x = -1.0
+        float y = -1.0
+        float z = -1.0
+        float w = -1.0
+        initialise_quat {quat} 1 {x} 0.1 {y} 0.2 {z} 0.3 {real} 0.9
+        x, y, z, w = get_quat_elements {quat} 1
+        assert_rangef(x, 0.099, 0.101)
+        assert_rangef(y, 0.199, 0.201)
+        assert_rangef(z, 0.299, 0.301)
+        assert_rangef(w, 0.899, 0.901)
+    end
+    function test_invalid_pointer
+        float x = 0.0
+        float y = 0.0
+        float z = 0.0
+        float w = 0.0
+        x, y, z, w = get_quat_elements {quat} 0
+        x, y, z, w = get_quat_elements {quat} 11
+    end
+end

@@ -1,0 +1,336 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D01'
+test("0D01 (rotate_matrix_on_axis)", tests)
+terminate_this_custom_script
+
+function tests
+    int mat = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should rotate a matrix around an axis in degrees", test_rotate)
+    it("should replace or add rotation according to combineOp", test_combine)
+    it("should keep or rotate the position according to combineOp", test_combine_position)
+    it("should apply pre-concat in local axes and post-concat in world axes", test_combine_axes)
+    it("should handle negative angles, diagonal axes and opposite turns", test_negative_and_diagonal)
+    it("should work on the plugin's internal matrix slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        mat = allocate_memory {size} 64
+        set_identity(mat)
+    return
+
+    :cleanup
+        free_memory {address} mat
+        mat = 0
+    return
+
+    function test_rotate(mat: int)
+        rotate_matrix_on_axis {self} mat {axisX} 0.0 {axisY} 0.0 {axisZ} 1.0 {angle} 90.0 {combineOp} 0
+
+        expect_float_near(mat, 0, 0.0, 0.001) // right.x
+        expect_float_near(mat, 4, 1.0, 0.001) // right.y
+        expect_float_near(mat, 8, 0.0, 0.001) // right.z
+        expect_float_near(mat, 16, -1.0, 0.001) // up.x
+        expect_float_near(mat, 20, 0.0, 0.001) // up.y
+        expect_float_near(mat, 24, 0.0, 0.001) // up.z
+        expect_float_near(mat, 32, 0.0, 0.001) // at.x
+        expect_float_near(mat, 36, 0.0, 0.001) // at.y
+        expect_float_near(mat, 40, 1.0, 0.001) // at.z
+        expect_rotation_orthonormal(mat)
+    end
+
+    function test_combine(mat: int)
+        // replace: 90 degrees about Z
+        rotate_matrix_on_axis {self} mat {axisX} 0.0 {axisY} 0.0 {axisZ} 1.0 {angle} 90.0 {combineOp} 0
+
+        // post-concat adds another 45 degrees about Z -> 135 total
+        rotate_matrix_on_axis {self} mat {axisX} 0.0 {axisY} 0.0 {axisZ} 1.0 {angle} 45.0 {combineOp} 2
+        expect_float_near(mat, 0, -0.70710678, 0.002) // right.x
+        expect_float_near(mat, 4, 0.70710678, 0.002) // right.y
+
+        // pre-concat path gives the same result for the same axis
+        set_identity(mat)
+        rotate_matrix_on_axis {self} mat {axisX} 0.0 {axisY} 0.0 {axisZ} 1.0 {angle} 90.0 {combineOp} 0
+        rotate_matrix_on_axis {self} mat {axisX} 0.0 {axisY} 0.0 {axisZ} 1.0 {angle} 45.0 {combineOp} 1
+        expect_float_near(mat, 0, -0.70710678, 0.002)
+        expect_float_near(mat, 4, 0.70710678, 0.002)
+
+        // replace with angle 0 resets the rotation to identity
+        rotate_matrix_on_axis {self} mat {axisX} 0.0 {axisY} 0.0 {axisZ} 1.0 {angle} 0.0 {combineOp} 0
+        expect_float_near(mat, 0, 1.0, 0.002)
+        expect_float_near(mat, 4, 0.0, 0.002)
+        expect_float_near(mat, 8, 0.0, 0.002)
+        expect_float_near(mat, 16, 0.0, 0.002)
+        expect_float_near(mat, 20, 1.0, 0.002)
+        expect_float_near(mat, 24, 0.0, 0.002)
+        expect_float_near(mat, 32, 0.0, 0.002)
+        expect_float_near(mat, 36, 0.0, 0.002)
+        expect_float_near(mat, 40, 1.0, 0.002)
+    end
+
+    function test_combine_position(mat: int)
+        float x = 0.0
+        float y = 0.0
+        float z = 0.0
+
+        // Replace resets the position to 0
+        set_identity(mat)
+        set_matrix_position {self} mat {x} 5.0 {y} 6.0 {z} 7.0
+        rotate_matrix_on_axis {self} mat {axisX} 0.0 {axisY} 0.0 {axisZ} 1.0 {angle} 90.0 {combineOp} 0
+        x, y, z = get_matrix_position {matrix} mat
+        assert_rangef(x, -0.001, 0.001)
+        assert_rangef(y, -0.001, 0.001)
+        assert_rangef(z, -0.001, 0.001)
+
+        // PreConcat keeps the position, turning around the object's own origin
+        set_identity(mat)
+        set_matrix_position {self} mat {x} 5.0 {y} 6.0 {z} 7.0
+        rotate_matrix_on_axis {self} mat {axisX} 0.0 {axisY} 0.0 {axisZ} 1.0 {angle} 90.0 {combineOp} 1
+        x, y, z = get_matrix_position {matrix} mat
+        assert_rangef(x, 4.999, 5.001)
+        assert_rangef(y, 5.999, 6.001)
+        assert_rangef(z, 6.999, 7.001)
+
+        // PostConcat rotates the position around the world origin: (5,6,7) -> (-6,5,7)
+        set_identity(mat)
+        set_matrix_position {self} mat {x} 5.0 {y} 6.0 {z} 7.0
+        rotate_matrix_on_axis {self} mat {axisX} 0.0 {axisY} 0.0 {axisZ} 1.0 {angle} 90.0 {combineOp} 2
+        x, y, z = get_matrix_position {matrix} mat
+        assert_rangef(x, -6.001, -5.999)
+        assert_rangef(y, 4.999, 5.001)
+        assert_rangef(z, 6.999, 7.001)
+    end
+
+    function test_combine_axes(mat: int)
+        // initial orientation: 90 degrees about Z
+        set_identity(mat)
+        set_matrix_z_rotation {matrix} mat {angle} 90.0
+
+        // PreConcat about X turns around the object's own X axis
+        rotate_matrix_on_axis {self} mat {axisX} 1.0 {axisY} 0.0 {axisZ} 0.0 {angle} 90.0 {combineOp} 1
+        expect_float_near(mat, 0, 0.0, 0.002) // right.x
+        expect_float_near(mat, 4, 1.0, 0.002) // right.y
+        expect_float_near(mat, 16, 0.0, 0.002) // up.x
+        expect_float_near(mat, 24, 1.0, 0.002) // up.z
+        expect_float_near(mat, 32, 1.0, 0.002) // at.x
+        expect_float_near(mat, 40, 0.0, 0.002) // at.z
+
+        // PostConcat about X turns around the fixed world X axis
+        set_identity(mat)
+        set_matrix_z_rotation {matrix} mat {angle} 90.0
+        rotate_matrix_on_axis {self} mat {axisX} 1.0 {axisY} 0.0 {axisZ} 0.0 {angle} 90.0 {combineOp} 2
+        expect_float_near(mat, 0, 0.0, 0.002) // right.x
+        expect_float_near(mat, 8, 1.0, 0.002) // right.z
+        expect_float_near(mat, 16, -1.0, 0.002) // up.x
+        expect_float_near(mat, 36, -1.0, 0.002) // at.y
+        expect_rotation_orthonormal(mat)
+    end
+
+    function test_negative_and_diagonal(mat: int)
+        // negative angle: -90 degrees about Z
+        set_identity(mat)
+        rotate_matrix_on_axis {self} mat {axisX} 0.0 {axisY} 0.0 {axisZ} 1.0 {angle} -90.0 {combineOp} 0
+        expect_float_near(mat, 0, 0.0, 0.001)
+        expect_float_near(mat, 4, -1.0, 0.001)
+        expect_float_near(mat, 8, 0.0, 0.001)
+        expect_float_near(mat, 16, 1.0, 0.001)
+        expect_float_near(mat, 20, 0.0, 0.001)
+        expect_float_near(mat, 24, 0.0, 0.001)
+        expect_float_near(mat, 32, 0.0, 0.001)
+        expect_float_near(mat, 36, 0.0, 0.001)
+        expect_float_near(mat, 40, 1.0, 0.001)
+        expect_rotation_orthonormal(mat)
+
+        // non-unit diagonal axis (1,1,1); RwMatrixRotate normalizes it, 120 degrees cycles the axes
+        set_identity(mat)
+        rotate_matrix_on_axis {self} mat {axisX} 1.0 {axisY} 1.0 {axisZ} 1.0 {angle} 120.0 {combineOp} 0
+        expect_float_near(mat, 0, 0.0, 0.001)
+        expect_float_near(mat, 4, 1.0, 0.001)
+        expect_float_near(mat, 8, 0.0, 0.001)
+        expect_float_near(mat, 16, 0.0, 0.001)
+        expect_float_near(mat, 20, 0.0, 0.001)
+        expect_float_near(mat, 24, 1.0, 0.001)
+        expect_float_near(mat, 32, 1.0, 0.001)
+        expect_float_near(mat, 36, 0.0, 0.001)
+        expect_float_near(mat, 40, 0.0, 0.001)
+        expect_rotation_orthonormal(mat)
+
+        // +45 then -45 returns to identity
+        set_identity(mat)
+        rotate_matrix_on_axis {self} mat {axisX} 0.0 {axisY} 0.0 {axisZ} 1.0 {angle} 45.0 {combineOp} 0
+        rotate_matrix_on_axis {self} mat {axisX} 0.0 {axisY} 0.0 {axisZ} 1.0 {angle} -45.0 {combineOp} 2
+        expect_float_near(mat, 0, 1.0, 0.002)
+        expect_float_near(mat, 4, 0.0, 0.002)
+        expect_float_near(mat, 8, 0.0, 0.002)
+        expect_float_near(mat, 16, 0.0, 0.002)
+        expect_float_near(mat, 20, 1.0, 0.002)
+        expect_float_near(mat, 24, 0.0, 0.002)
+        expect_float_near(mat, 32, 0.0, 0.002)
+        expect_float_near(mat, 36, 0.0, 0.002)
+        expect_float_near(mat, 40, 1.0, 0.002)
+    end
+
+    function test_slots(mat: int)
+        initialise_matrix {matrix} 1 {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+        rotate_matrix_on_axis {self} 1 {axisX} 0.0 {axisY} 0.0 {axisZ} 1.0 {angle} 90.0 {combineOp} 0
+        copy_matrix {self} mat {source} 1
+
+        expect_float_near(mat, 0, 0.0, 0.001)
+        expect_float_near(mat, 4, 1.0, 0.001)
+        expect_float_near(mat, 8, 0.0, 0.001)
+        expect_float_near(mat, 16, -1.0, 0.001)
+        expect_float_near(mat, 20, 0.0, 0.001)
+        expect_float_near(mat, 24, 0.0, 0.001)
+        expect_float_near(mat, 32, 0.0, 0.001)
+        expect_float_near(mat, 36, 0.0, 0.001)
+        expect_float_near(mat, 40, 1.0, 0.001)
+        expect_rotation_orthonormal(mat)
+    end
+    function test_invalid_pointer
+        rotate_matrix_on_axis {self} 0 {axisX} 0.0 {axisY} 0.0 {axisZ} 1.0 {angle} 45.0 {combineOp} 0
+        rotate_matrix_on_axis {self} 11 {axisX} 0.0 {axisY} 0.0 {axisZ} 1.0 {angle} 45.0 {combineOp} 0
+    end
+end
+
+function set_identity(base: int)
+    initialise_matrix {matrix} base {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+end
+
+function expect_float_near(base: int, byteOffset: int, expected: float, tolerance: float)
+    float value = 0.0
+    float minValue = 0.0
+    float maxValue = 0.0
+    read_memory_with_offset {address} base {offset} byteOffset {size} 4 store_to value
+    minValue = expected
+    minValue -= tolerance
+    maxValue = expected
+    maxValue += tolerance
+    assert_rangef(value, minValue, maxValue)
+end
+
+function read_float_at(base: int, byteOffset: int): float
+    float value = 0.0
+    read_memory_with_offset {address} base {offset} byteOffset {size} 4 store_to value
+    return value
+end
+
+function expect_rotation_orthonormal(base: int)
+    float rx = 0.0
+    float ry = 0.0
+    float rz = 0.0
+    float ux = 0.0
+    float uy = 0.0
+    float uz = 0.0
+    float ax = 0.0
+    float ay = 0.0
+    float az = 0.0
+    float value = 0.0
+    float term = 0.0
+    float cx = 0.0
+    float cy = 0.0
+    float cz = 0.0
+
+    rx = read_float_at(base, 0)
+    ry = read_float_at(base, 4)
+    rz = read_float_at(base, 8)
+    ux = read_float_at(base, 16)
+    uy = read_float_at(base, 20)
+    uz = read_float_at(base, 24)
+    ax = read_float_at(base, 32)
+    ay = read_float_at(base, 36)
+    az = read_float_at(base, 40)
+
+    // unit length of each basis vector
+    value = rx
+    value *= rx
+    term = ry
+    term *= ry
+    value += term
+    term = rz
+    term *= rz
+    value += term
+    assert_rangef(value, 0.999, 1.001)
+
+    value = ux
+    value *= ux
+    term = uy
+    term *= uy
+    value += term
+    term = uz
+    term *= uz
+    value += term
+    assert_rangef(value, 0.999, 1.001)
+
+    value = ax
+    value *= ax
+    term = ay
+    term *= ay
+    value += term
+    term = az
+    term *= az
+    value += term
+    assert_rangef(value, 0.999, 1.001)
+
+    // pairwise orthogonality
+    value = rx
+    value *= ux
+    term = ry
+    term *= uy
+    value += term
+    term = rz
+    term *= uz
+    value += term
+    assert_rangef(value, -0.001, 0.001)
+
+    value = rx
+    value *= ax
+    term = ry
+    term *= ay
+    value += term
+    term = rz
+    term *= az
+    value += term
+    assert_rangef(value, -0.001, 0.001)
+
+    value = ux
+    value *= ax
+    term = uy
+    term *= ay
+    value += term
+    term = uz
+    term *= az
+    value += term
+    assert_rangef(value, -0.001, 0.001)
+
+    // determinant = right . (up x at) == +1
+    cx = uy
+    cx *= az
+    term = uz
+    term *= ay
+    cx -= term
+    cy = uz
+    cy *= ax
+    term = ux
+    term *= az
+    cy -= term
+    cz = ux
+    cz *= ay
+    term = uy
+    term *= ax
+    cz -= term
+    value = rx
+    value *= cx
+    term = ry
+    term *= cy
+    value += term
+    term = rz
+    term *= cz
+    value += term
+    assert_rangef(value, 0.999, 1.001)
+end

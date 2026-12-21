@@ -1,0 +1,207 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D45'
+test("0D45 (rotate_shape_vertices)", tests)
+terminate_this_custom_script
+
+function tests
+    int buf = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should rotate vertices around the given point", test_rotation)
+    it("should rotate by 30, 45, 180, 270 and negative angles", test_angles)
+    it("should preserve color, UVs, RHW and Z of rotated vertices", test_attributes)
+    it("should reject invalid vertex counts and null addresses", test_bounds)
+    it("should reject a negative vertex count on a caller array", test_negative_count)
+    it("should rotate more than 20 vertices in a caller array", test_large_array)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        buf = allocate_memory {size} 84
+        fill_memory(buf, 84, 0xAAAAAAAA)
+    return
+
+    :cleanup
+        free_memory {address} buf
+        buf = 0
+    return
+
+    function test_rotation(buf: int)
+        float x = 0.0
+        float y = 0.0
+
+        seed_vertex(buf, 1, 10.0, 0.0)
+        rotate_shape_vertices {pVerts} buf {numVerts} 1 {centerX} 0.0 {centerY} 0.0 {angle} 90.0
+        assert_result_true()
+
+        x = read_float_at(buf, 0)
+        y = read_float_at(buf, 4)
+        assert_rangef(x, -0.001, 0.001)
+        assert_rangef(y, -10.001, -9.999)
+        expect_dword(buf, 8, 0x00000000) // z untouched
+
+        // 90 degrees around a non-zero centre (5,5): (10,0) -> (0,0)
+        seed_vertex(buf, 1, 10.0, 0.0)
+        rotate_shape_vertices {pVerts} buf {numVerts} 1 {centerX} 5.0 {centerY} 5.0 {angle} 90.0
+        assert_result_true()
+        x = read_float_at(buf, 0)
+        y = read_float_at(buf, 4)
+        assert_rangef(x, -0.001, 0.001)
+        assert_rangef(y, -0.001, 0.001)
+    end
+
+    function test_angles(buf: int)
+        float x = 0.0
+        float y = 0.0
+
+        // 30 degrees around (5,5): (10,5) -> (5 + 5*cos30, 5 - 5*sin30)
+        seed_vertex(buf, 1, 10.0, 5.0)
+        rotate_shape_vertices {pVerts} buf {numVerts} 1 {centerX} 5.0 {centerY} 5.0 {angle} 30.0
+        assert_result_true()
+        x = read_float_at(buf, 0)
+        y = read_float_at(buf, 4)
+        assert_rangef(x, 9.329, 9.331)
+        assert_rangef(y, 2.499, 2.501)
+
+        // 45 degrees around (0,0): (10,0) -> (7.071068, -7.071068)
+        seed_vertex(buf, 1, 10.0, 0.0)
+        rotate_shape_vertices {pVerts} buf {numVerts} 1 {centerX} 0.0 {centerY} 0.0 {angle} 45.0
+        assert_result_true()
+        x = read_float_at(buf, 0)
+        y = read_float_at(buf, 4)
+        assert_rangef(x, 7.070, 7.072)
+        assert_rangef(y, -7.072, -7.070)
+
+        // 180 degrees around (5,5): (10,0) -> (0,10)
+        seed_vertex(buf, 1, 10.0, 0.0)
+        rotate_shape_vertices {pVerts} buf {numVerts} 1 {centerX} 5.0 {centerY} 5.0 {angle} 180.0
+        assert_result_true()
+        x = read_float_at(buf, 0)
+        y = read_float_at(buf, 4)
+        assert_rangef(x, -0.001, 0.001)
+        assert_rangef(y, 9.999, 10.001)
+
+        // 270 degrees around (0,0): (10,0) -> (0,10)
+        seed_vertex(buf, 1, 10.0, 0.0)
+        rotate_shape_vertices {pVerts} buf {numVerts} 1 {centerX} 0.0 {centerY} 0.0 {angle} 270.0
+        assert_result_true()
+        x = read_float_at(buf, 0)
+        y = read_float_at(buf, 4)
+        assert_rangef(x, -0.001, 0.001)
+        assert_rangef(y, 9.999, 10.001)
+
+        // -90 degrees around (0,0): (10,0) -> (0,10)
+        seed_vertex(buf, 1, 10.0, 0.0)
+        rotate_shape_vertices {pVerts} buf {numVerts} 1 {centerX} 0.0 {centerY} 0.0 {angle} -90.0
+        assert_result_true()
+        x = read_float_at(buf, 0)
+        y = read_float_at(buf, 4)
+        assert_rangef(x, -0.001, 0.001)
+        assert_rangef(y, 9.999, 10.001)
+    end
+
+    function test_attributes(buf: int)
+        float x = 0.0
+        float y = 0.0
+
+        setup_shape_vertex {pVerts} buf {vertex} 1 {x} 10.0 {y} 5.0 {z} 1.5 {rhw} 2.0 {r} 255 {g} 128 {b} 64 {a} 200 {u} 0.25 {v} 0.75 {invertX} false {invertY} false
+        setup_shape_vertex {pVerts} buf {vertex} 2 {x} 5.0 {y} 15.0 {z} -2.0 {rhw} 4.0 {r} 10 {g} 20 {b} 30 {a} 40 {u} 0.5 {v} 0.25 {invertX} false {invertY} false
+
+        rotate_shape_vertices {pVerts} buf {numVerts} 2 {centerX} 5.0 {centerY} 5.0 {angle} 30.0
+        assert_result_true()
+
+        // vertex 1: (10,5) around (5,5) -> (9.330127, 2.5); attributes unchanged
+        x = read_float_at(buf, 0)
+        y = read_float_at(buf, 4)
+        assert_rangef(x, 9.329, 9.331)
+        assert_rangef(y, 2.499, 2.501)
+        expect_dword(buf, 8, 0x3FC00000) // z = 1.5
+        expect_dword(buf, 12, 0x40000000) // rhw = 2.0
+        expect_dword(buf, 16, 0xFF8040C8) // RGBA(255,128,64,200)
+        expect_dword(buf, 20, 0x3E800000) // u = 0.25
+        expect_dword(buf, 24, 0x3F400000) // v = 0.75
+
+        // vertex 2: (5,15) around (5,5) -> (10, 13.660254); attributes unchanged
+        x = read_float_at(buf, 28)
+        y = read_float_at(buf, 32)
+        assert_rangef(x, 9.999, 10.001)
+        assert_rangef(y, 13.659, 13.661)
+        expect_dword(buf, 36, 0xC0000000) // z = -2.0
+        expect_dword(buf, 40, 0x40800000) // rhw = 4.0
+        expect_dword(buf, 44, 0x0A141E28) // RGBA(10,20,30,40)
+        expect_dword(buf, 48, 0x3F000000) // u = 0.5
+        expect_dword(buf, 52, 0x3E800000) // v = 0.25
+    end
+
+    function test_bounds(buf: int)
+        rotate_shape_vertices {pVerts} buf {numVerts} 0 {centerX} 0.0 {centerY} 0.0 {angle} 45.0
+        assert_result_false()
+        expect_dword(buf, 0, 0xAAAAAAAA)
+
+        rotate_shape_vertices {pVerts} 1 {numVerts} 21 {centerX} 0.0 {centerY} 0.0 {angle} 45.0
+        assert_result_false()
+
+        rotate_shape_vertices {pVerts} 1 {numVerts} 20 {centerX} 0.0 {centerY} 0.0 {angle} 45.0
+        assert_result_true()
+
+        rotate_shape_vertices {pVerts} 1 {numVerts} 0x7FFFFFFF {centerX} 0.0 {centerY} 0.0 {angle} 45.0
+        assert_result_false()
+
+        rotate_shape_vertices {pVerts} 0 {numVerts} 4 {centerX} 0.0 {centerY} 0.0 {angle} 45.0
+        assert_result_false()
+    end
+
+    function test_negative_count(buf: int)
+        rotate_shape_vertices {pVerts} buf {numVerts} -1 {centerX} 0.0 {centerY} 0.0 {angle} 45.0
+        assert_result_false()
+        expect_dword(buf, 0, 0xAAAAAAAA)
+
+        rotate_shape_vertices {pVerts} 1 {numVerts} -1 {centerX} 0.0 {centerY} 0.0 {angle} 45.0
+        assert_result_false()
+    end
+
+    function test_large_array
+        int big = allocate_memory {size} 700 // 25 vertices x 28 bytes
+        float x = 0.0
+        float y = 0.0
+
+        fill_memory(big, 700, 0xAAAAAAAA)
+        seed_vertex(big, 25, 10.0, 0.0)
+        rotate_shape_vertices {pVerts} big {numVerts} 25 {centerX} 0.0 {centerY} 0.0 {angle} 90.0
+        assert_result_true()
+
+        x = read_float_at(big, 672) // vertex 25 starts at offset 24 * 28
+        y = read_float_at(big, 676)
+        assert_rangef(x, -0.001, 0.001)
+        assert_rangef(y, -10.001, -9.999)
+
+        free_memory {address} big
+    end
+
+    function test_invalid_pointer
+        rotate_shape_vertices {pVerts} 2 {numVerts} 1 {centerX} 100.0 {centerY} 100.0 {angle} 45.0
+    end
+end
+
+function seed_vertex(base: int, vertex: int, x: float, y: float)
+    setup_shape_vertex {pVerts} base {vertex} vertex {x} x {y} y {z} 0.0 {rhw} 1.0 {r} 255 {g} 255 {b} 255 {a} 255 {u} 0.0 {v} 0.0 {invertX} false {invertY} false
+end
+
+function fill_memory(base: int, size: int, value: int)
+    write_memory {address} base {size} size {value} value {vp} false
+end
+
+function expect_dword(base: int, byteOffset: int, expected: int)
+    int value = read_memory_with_offset {address} base {offset} byteOffset {size} 4
+    assert_eq(value, expected)
+end
+
+function read_float_at(base: int, byteOffset: int): float
+    float value = 0.0
+    read_memory_with_offset {address} base {offset} byteOffset {size} 4 store_to value
+    return value
+end

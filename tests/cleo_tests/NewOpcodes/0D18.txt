@@ -1,0 +1,119 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D18'
+test("0D18 (rotate_quat_on_axis)", tests)
+terminate_this_custom_script
+
+function tests
+    int q = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should rotate a quaternion around an axis in degrees", test_degrees)
+    it("should treat the angle as degrees, not radians", test_angle_units)
+    it("should replace the rotation in combineOp 0", test_replace)
+    it("should rotate around a non-unit axis", test_non_unit_axis)
+    it("should handle negative angles", test_negative_angle)
+    it("should reset to identity with angle 0 in combineOp 0", test_zero_angle_replace)
+    it("should apply pre-concat in local axes and post-concat in world axes", test_combine_axes)
+    it("should work on the plugin's internal quat slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        q = allocate_memory {size} 16
+    return
+
+    :cleanup
+        free_memory {address} q
+        q = 0
+    return
+
+    function test_degrees(q: int)
+        set_quat(q, 0.0, 0.0, 0.0, 1.0)
+        rotate_quat_on_axis {quat} q {x} 0.0 {y} 0.0 {z} 1.0 {angle} 90.0 {combineOp} 2
+        expect_quat(q, 0.0, 0.0, 0.70710678, 0.70710678, 0.001)
+    end
+
+    function test_angle_units(q: int)
+        set_quat(q, 0.0, 0.0, 0.0, 1.0)
+        // 1.0 degree -> real = cos(0.5 deg) = 0.999962, z = sin(0.5 deg) = 0.008727
+        rotate_quat_on_axis {quat} q {x} 0.0 {y} 0.0 {z} 1.0 {angle} 1.0 {combineOp} 2
+        expect_quat(q, 0.0, 0.0, 0.00872654, 0.99996192, 0.00001)
+    end
+
+    function test_replace(q: int)
+        set_quat(q, 1.0, 0.0, 0.0, 0.0)
+        rotate_quat_on_axis {quat} q {x} 0.0 {y} 0.0 {z} 1.0 {angle} 90.0 {combineOp} 0
+        expect_quat(q, 0.0, 0.0, 0.70710678, 0.70710678, 0.001)
+    end
+
+    function test_non_unit_axis(q: int)
+        set_quat(q, 0.0, 0.0, 0.0, 1.0)
+        // axis (1,1,1) is normalized internally; 120 degrees gives 0.5,0.5,0.5,0.5
+        rotate_quat_on_axis {quat} q {x} 1.0 {y} 1.0 {z} 1.0 {angle} 120.0 {combineOp} 0
+        expect_quat(q, 0.5, 0.5, 0.5, 0.5, 0.001)
+    end
+
+    function test_negative_angle(q: int)
+        set_quat(q, 0.0, 0.0, 0.0, 1.0)
+        rotate_quat_on_axis {quat} q {x} 0.0 {y} 0.0 {z} 1.0 {angle} -90.0 {combineOp} 0
+        expect_quat(q, 0.0, 0.0, -0.70710678, 0.70710678, 0.001)
+    end
+
+    function test_zero_angle_replace(q: int)
+        set_quat(q, 1.0, 0.0, 0.0, 0.0)
+        rotate_quat_on_axis {quat} q {x} 0.0 {y} 1.0 {z} 0.0 {angle} 0.0 {combineOp} 0
+        expect_quat(q, 0.0, 0.0, 0.0, 1.0, 0.001)
+    end
+
+    function test_combine_axes(q: int)
+        // start with 90 degrees about Z
+        set_quat(q, 0.0, 0.0, 0.70710678, 0.70710678)
+        // PreConcat: turn about the object's own X axis
+        rotate_quat_on_axis {quat} q {x} 1.0 {y} 0.0 {z} 0.0 {angle} 90.0 {combineOp} 1
+        expect_quat(q, 0.5, 0.5, 0.5, 0.5, 0.002)
+
+        // PostConcat: turn about the fixed world X axis
+        set_quat(q, 0.0, 0.0, 0.70710678, 0.70710678)
+        rotate_quat_on_axis {quat} q {x} 1.0 {y} 0.0 {z} 0.0 {angle} 90.0 {combineOp} 2
+        expect_quat(q, 0.5, -0.5, 0.5, 0.5, 0.002)
+    end
+    function test_slots
+        initialise_quat {quat} 1 {x} 0.0 {y} 0.0 {z} 0.0 {real} 1.0
+        rotate_quat_on_axis {quat} 1 {x} 0.0 {y} 0.0 {z} 1.0 {angle} 90.0 {combineOp} 2
+        expect_quat(1, 0.0, 0.0, 0.70710678, 0.70710678, 0.001)
+    end
+    function test_invalid_pointer
+        rotate_quat_on_axis {quat} 0 {x} 0.0 {y} 0.0 {z} 1.0 {angle} 45.0 {combineOp} 2
+        rotate_quat_on_axis {quat} 11 {x} 0.0 {y} 0.0 {z} 1.0 {angle} 45.0 {combineOp} 2
+    end
+end
+
+function set_quat(base: int, x: float, y: float, z: float, w: float)
+    initialise_quat {quat} base {x} x {y} y {z} z {real} w
+end
+
+function expect_quat(base: int, expectedX: float, expectedY: float, expectedZ: float, expectedW: float, tolerance: float)
+    float x = 0.0
+    float y = 0.0
+    float z = 0.0
+    float w = 0.0
+    x, y, z, w = get_quat_elements {quat} base
+    assert_float_near(x, expectedX, tolerance)
+    assert_float_near(y, expectedY, tolerance)
+    assert_float_near(z, expectedZ, tolerance)
+    assert_float_near(w, expectedW, tolerance)
+end
+
+function assert_float_near(actual: float, expected: float, tolerance: float)
+    float minValue = 0.0
+    float maxValue = 0.0
+    minValue = expected
+    minValue -= tolerance
+    maxValue = expected
+    maxValue += tolerance
+    assert_rangef(actual, minValue, maxValue)
+end

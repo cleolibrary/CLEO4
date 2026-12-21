@@ -1,0 +1,33 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D2D'
+test("0D2D (get_local_time)", tests)
+terminate_this_custom_script
+
+function tests
+    it("should return a plausible local time", test1)
+    return
+
+    function test1
+        int year = 0
+        int month = 0
+        int dayOfWeek = 0
+        int day = 0
+        int hour = 0
+        int minute = 0
+        int second = 0
+        int millis = 0
+
+        year, month, dayOfWeek, day, hour, minute, second, millis = get_local_time
+        assert_range(year, 2020, 2100)
+        assert_range(month, 1, 12)
+        assert_range(dayOfWeek, 0, 6)
+        assert_range(day, 1, 31)
+        assert_range(hour, 0, 23)
+        assert_range(minute, 0, 59)
+        assert_range(second, 0, 59)
+        assert_range(millis, 0, 999)
+    end
+end

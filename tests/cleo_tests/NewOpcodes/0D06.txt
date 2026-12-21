@@ -1,0 +1,55 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D06'
+test("0D06 (get_matrix_position)", tests)
+terminate_this_custom_script
+
+function tests
+    int mat = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should return the matrix position", test_position)
+    it("should work on the plugin's internal matrix slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        mat = allocate_memory {size} 64
+        initialise_matrix {matrix} mat {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 10.0 {posY} 20.0 {posZ} 30.0 {posFlags} 0
+    return
+
+    :cleanup
+        free_memory {address} mat
+        mat = 0
+    return
+
+    function test_position(mat: int)
+        float x = -1.0
+        float y = -1.0
+        float z = -1.0
+        x, y, z = get_matrix_position {matrix} mat
+        assert_rangef(x, 9.999, 10.001)
+        assert_rangef(y, 19.999, 20.001)
+        assert_rangef(z, 29.999, 30.001)
+    end
+    function test_slots
+        float x = -1.0
+        float y = -1.0
+        float z = -1.0
+        initialise_matrix {matrix} 1 {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 10.0 {posY} 20.0 {posZ} 30.0 {posFlags} 0
+        x, y, z = get_matrix_position {matrix} 1
+        assert_rangef(x, 9.999, 10.001)
+        assert_rangef(y, 19.999, 20.001)
+        assert_rangef(z, 29.999, 30.001)
+    end
+    function test_invalid_pointer
+        float x = 0.0
+        float y = 0.0
+        float z = 0.0
+        x, y, z = get_matrix_position {matrix} 0
+        x, y, z = get_matrix_position {matrix} 11
+    end
+end

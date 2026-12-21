@@ -1,0 +1,195 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D16'
+test("0D16 (set_matrix_rotation_from_quat)", tests)
+terminate_this_custom_script
+
+function tests
+    int base = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should set the rotation from a quaternion and keep the position", test_roundtrip)
+    it("should set identity rotation from the identity quaternion", test_identity)
+    it("should convert X, Y and combined rotations and match the source matrix", test_axis_rotations)
+    it("should treat q and -q as the same rotation", test_negated_quat)
+    it("should work on the plugin's internal matrix and quat slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        base = allocate_memory {size} 144
+        // base + 0: source matrix, base + 64: destination matrix, base + 128: quaternion
+    return
+
+    :cleanup
+        free_memory {address} base
+        base = 0
+    return
+
+    function test_roundtrip(base: int)
+        int source = base
+        int dst = base + 64
+        int q = base + 128
+
+        set_identity(source)
+        set_matrix_z_rotation {matrix} source {angle} 90.0
+        set_quat_from_matrix {matrix} source {quat} q
+        set_identity(dst)
+        set_matrix_position {self} dst {x} 7.0 {y} 8.0 {z} 9.0
+
+        set_matrix_rotation_from_quat {matrix} dst {quat} q
+
+        expect_float_near(dst, 0, 0.0, 0.01) // right.x
+        expect_float_near(dst, 4, 1.0, 0.01) // right.y
+        expect_float_near(dst, 16, -1.0, 0.01) // up.x
+        expect_float_near(dst, 20, 0.0, 0.01) // up.y
+        expect_float_near(dst, 40, 1.0, 0.01) // at.z
+        expect_float_near(dst, 48, 7.0, 0.01) // position preserved
+        expect_float_near(dst, 52, 8.0, 0.01)
+        expect_float_near(dst, 56, 9.0, 0.01)
+    end
+
+    function test_identity(base: int)
+        int dst = base + 64
+        int q = base + 128
+
+        initialise_quat {quat} q {x} 0.0 {y} 0.0 {z} 0.0 {real} 1.0
+        set_identity(dst)
+        set_matrix_position {self} dst {x} 3.0 {y} 4.0 {z} 5.0
+        set_matrix_z_rotation {matrix} dst {angle} 45.0
+        set_matrix_rotation_from_quat {matrix} dst {quat} q
+
+        expect_float_near(dst, 0, 1.0, 0.01) // right.x
+        expect_float_near(dst, 4, 0.0, 0.01) // right.y
+        expect_float_near(dst, 20, 1.0, 0.01) // up.y
+        expect_float_near(dst, 40, 1.0, 0.01) // at.z
+        // the rotation is replaced but the position is kept
+        expect_float_near(dst, 48, 3.0, 0.01)
+        expect_float_near(dst, 52, 4.0, 0.01)
+        expect_float_near(dst, 56, 5.0, 0.01)
+    end
+
+    function test_axis_rotations(base: int)
+        int source = base
+        int dst = base + 64
+        int q = base + 128
+        float x = 0.0
+        float y = 0.0
+        float z = 0.0
+
+        // X rotation
+        set_identity(source)
+        set_matrix_x_rotation {matrix} source {angle} 30.0
+        set_quat_from_matrix {matrix} source {quat} q
+        set_identity(dst)
+        set_matrix_position {self} dst {x} 7.0 {y} 8.0 {z} 9.0
+        set_matrix_rotation_from_quat {matrix} dst {quat} q
+        expect_rotation_equal(source, dst, 0.001)
+        x, y, z = get_matrix_position {matrix} dst
+        assert_rangef(x, 6.999, 7.001)
+        assert_rangef(y, 7.999, 8.001)
+        assert_rangef(z, 8.999, 9.001)
+
+        // Y rotation
+        set_identity(source)
+        set_matrix_y_rotation {matrix} source {angle} 20.0
+        set_quat_from_matrix {matrix} source {quat} q
+        set_identity(dst)
+        set_matrix_rotation_from_quat {matrix} dst {quat} q
+        expect_rotation_equal(source, dst, 0.001)
+
+        // combined rotation, radians
+        set_identity(source)
+        set_matrix_rotation {self} source {rotationX} 0.5236 {rotationY} 0.3491 {rotationZ} 0.7854
+        set_quat_from_matrix {matrix} source {quat} q
+        set_identity(dst)
+        set_matrix_rotation_from_quat {matrix} dst {quat} q
+        expect_rotation_equal(source, dst, 0.001)
+    end
+
+    function test_negated_quat(base: int)
+        int source = base
+        int dst = base + 64
+        int q = base + 128
+
+        initialise_quat {quat} q {x} 0.70710678 {y} 0.0 {z} 0.0 {real} 0.70710678
+        set_identity(dst)
+        set_matrix_rotation_from_quat {matrix} dst {quat} q
+
+        initialise_quat {quat} q {x} -0.70710678 {y} 0.0 {z} 0.0 {real} -0.70710678
+        set_identity(source)
+        set_matrix_rotation_from_quat {matrix} source {quat} q
+
+        expect_rotation_equal(source, dst, 0.001)
+    end
+
+    function test_slots(base: int)
+        float x = 0.0
+        float y = 0.0
+        float z = 0.0
+        initialise_matrix {matrix} 1 {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+        set_matrix_z_rotation {matrix} 1 {angle} 90.0
+        set_quat_from_matrix {matrix} 1 {quat} 1
+        initialise_matrix {matrix} 2 {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 7.0 {posY} 8.0 {posZ} 9.0 {posFlags} 0
+        set_matrix_rotation_from_quat {matrix} 2 {quat} 1
+        copy_matrix {self} base {source} 2
+        expect_float_near(base, 0, 0.0, 0.01) // right.x
+        expect_float_near(base, 4, 1.0, 0.01) // right.y
+        expect_float_near(base, 16, -1.0, 0.01) // up.x
+        expect_float_near(base, 20, 0.0, 0.01) // up.y
+        expect_float_near(base, 40, 1.0, 0.01) // at.z
+        x, y, z = get_matrix_position {matrix} 2
+        assert_rangef(x, 6.999, 7.001)
+        assert_rangef(y, 7.999, 8.001)
+        assert_rangef(z, 8.999, 9.001)
+    end
+    function test_invalid_pointer
+        set_matrix_rotation_from_quat {matrix} 0 {quat} 0
+        set_matrix_rotation_from_quat {matrix} 11 {quat} 11
+    end
+end
+
+function set_identity(base: int)
+    initialise_matrix {matrix} base {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+end
+
+function expect_float_near(base: int, byteOffset: int, expected: float, tolerance: float)
+    float value = 0.0
+    float minValue = 0.0
+    float maxValue = 0.0
+    read_memory_with_offset {address} base {offset} byteOffset {size} 4 store_to value
+    minValue = expected
+    minValue -= tolerance
+    maxValue = expected
+    maxValue += tolerance
+    assert_rangef(value, minValue, maxValue)
+end
+
+function expect_rotation_equal(a: int, b: int, tolerance: float)
+    expect_float_at_equal(a, b, 0, tolerance)
+    expect_float_at_equal(a, b, 4, tolerance)
+    expect_float_at_equal(a, b, 8, tolerance)
+    expect_float_at_equal(a, b, 16, tolerance)
+    expect_float_at_equal(a, b, 20, tolerance)
+    expect_float_at_equal(a, b, 24, tolerance)
+    expect_float_at_equal(a, b, 32, tolerance)
+    expect_float_at_equal(a, b, 36, tolerance)
+    expect_float_at_equal(a, b, 40, tolerance)
+end
+
+function expect_float_at_equal(a: int, b: int, byteOffset: int, tolerance: float)
+    float valueA = 0.0
+    float valueB = 0.0
+    float minValue = 0.0
+    float maxValue = 0.0
+    read_memory_with_offset {address} a {offset} byteOffset {size} 4 store_to valueA
+    read_memory_with_offset {address} b {offset} byteOffset {size} 4 store_to valueB
+    minValue = valueB
+    minValue -= tolerance
+    maxValue = valueB
+    maxValue += tolerance
+    assert_rangef(valueA, minValue, maxValue)
+end

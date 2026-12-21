@@ -1,0 +1,89 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D79'
+test("0D79 (set_object_atomic_flag)", tests)
+terminate_this_custom_script
+
+const MODEL_TAXI = 420
+
+function tests
+    int carHandle = -1
+    int comp = 0
+    int atomic = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should set and clear a flag bit without touching another bit", test_set_clear)
+    return
+
+    :setup
+        while not is_player_playing $player1
+            wait 0
+        end
+
+        carHandle = SpawnCar(MODEL_TAXI)
+        comp = 0
+        atomic = 0
+        if
+            comp = get_car_component {self} carHandle {name} "door_lf_dummy"
+        then
+            if
+                atomic = get_component_object {component} comp {object} 0
+            then
+            else
+                atomic = 0
+            end
+        else
+            comp = 0
+        end
+    return
+
+    :cleanup
+        if
+            does_vehicle_exist {handle} carHandle
+        then
+            delete_car carHandle
+        end
+        carHandle = -1
+        comp = 0
+        atomic = 0
+    return
+
+    function test_set_clear(carHandle: int, comp: int, atomic: int)
+        int state = -1
+        int otherBefore = -1
+        int otherAfter = -1
+
+        assert(comp)
+        assert(atomic)
+
+        otherBefore = get_object_atomic_flag {object} atomic {atomicFlag} 8
+
+        set_object_atomic_flag {object} atomic {atomicFlag} 4 {state} false
+        state = get_object_atomic_flag {object} atomic {atomicFlag} 4
+        assert_eq(state, 0)
+
+        set_object_atomic_flag {object} atomic {atomicFlag} 4 {state} true
+        state = get_object_atomic_flag {object} atomic {atomicFlag} 4
+        assert_eq(state, 1)
+
+        otherAfter = get_object_atomic_flag {object} atomic {atomicFlag} 8
+        assert_eq(otherAfter, otherBefore) // flag 8 was not touched
+    end
+end
+
+function SpawnCar(modelIdx: int): int
+    float x = 0.0
+    float y = 0.0
+    float z = -1.0
+    x = generate_random_float_in_range {min} -5.0 {max} 5.0
+    y = generate_random_float_in_range {min} 4.0 {max} 6.0
+    x, y, z = get_offset_from_char_in_world_coords $scplayer {offset} x y z
+    request_model {modelId} modelIdx
+    load_all_models_now
+    int carHandle = create_car {modelId} modelIdx {pos} x y z
+    mark_model_as_no_longer_needed modelIdx
+    return carHandle
+end

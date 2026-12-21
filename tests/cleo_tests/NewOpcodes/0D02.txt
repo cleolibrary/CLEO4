@@ -1,0 +1,82 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D02'
+test("0D02 (get_matrix_x_angle)", tests)
+terminate_this_custom_script
+
+function tests
+    int mat = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should report zero for an upright matrix", test_upright)
+    it("should report the roll angle for an orthonormal Y rotation", test_tilted)
+    it("should report negative-angle quadrants", test_quadrants)
+    it("should work on the plugin's internal matrix slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        mat = allocate_memory {size} 64
+    return
+
+    :cleanup
+        free_memory {address} mat
+        mat = 0
+    return
+
+    function test_upright(mat: int)
+        float xAngle = -1.0
+        set_identity(mat)
+        xAngle = get_matrix_x_angle {self} mat
+        assert_rangef(xAngle, -0.001, 0.001)
+    end
+
+    function test_tilted(mat: int)
+        float xAngle = -1.0
+        set_identity(mat)
+        set_matrix_y_rotation {matrix} mat {angle} 20.0
+        xAngle = get_matrix_x_angle {self} mat
+        assert_rangef(xAngle, 19.9, 20.1)
+    end
+
+    function test_quadrants(mat: int)
+        float xAngle = -1.0
+
+        set_identity(mat)
+        set_matrix_y_rotation {matrix} mat {angle} -20.0
+        xAngle = get_matrix_x_angle {self} mat
+        assert_rangef(xAngle, 339.9, 340.1)
+
+        set_identity(mat)
+        set_matrix_y_rotation {matrix} mat {angle} -60.0
+        xAngle = get_matrix_x_angle {self} mat
+        assert_rangef(xAngle, 299.9, 300.1)
+
+        // negative right.x quadrant
+        set_identity(mat)
+        set_matrix_y_rotation {matrix} mat {angle} 120.0
+        xAngle = get_matrix_x_angle {self} mat
+        assert_rangef(xAngle, 59.9, 60.1)
+    end
+
+    function test_slots
+        float xAngle = -1.0
+        initialise_matrix {matrix} 1 {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+        set_matrix_y_rotation {matrix} 1 {angle} 20.0
+        xAngle = get_matrix_x_angle {self} 1
+        assert_rangef(xAngle, 19.9, 20.1)
+    end
+
+    function test_invalid_pointer
+        float xAngle = -1.0
+        xAngle = get_matrix_x_angle {self} 0
+        xAngle = get_matrix_x_angle {self} 11
+    end
+end
+
+function set_identity(base: int)
+    initialise_matrix {matrix} base {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+end

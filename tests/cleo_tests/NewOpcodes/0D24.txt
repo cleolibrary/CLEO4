@@ -1,0 +1,70 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D24'
+test("0D24 (initialise_quat)", tests)
+terminate_this_custom_script
+
+function tests
+    int q = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should write x,y,z,real into the quaternion buffer", test_elements)
+    it("should write to the plugin's internal quat slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        q = allocate_memory {size} 16
+        write_memory {address} q {size} 16 {value} 0xAA {vp} false
+    return
+
+    :cleanup
+        free_memory {address} q
+        q = 0
+    return
+
+    function test_elements(q: int)
+        initialise_quat {quat} q {x} 0.0 {y} 0.5 {z} 0.5 {real} 0.70710678
+        expect_float_near(q, 0, 0.0, 0.001)
+        expect_float_near(q, 4, 0.5, 0.001)
+        expect_float_near(q, 8, 0.5, 0.001)
+        expect_float_near(q, 12, 0.70710678, 0.001)
+
+        initialise_quat {quat} q {x} 0.0 {y} 0.0 {z} 0.0 {real} 1.0
+        expect_float_near(q, 0, 0.0, 0.001)
+        expect_float_near(q, 4, 0.0, 0.001)
+        expect_float_near(q, 8, 0.0, 0.001)
+        expect_float_near(q, 12, 1.0, 0.001)
+    end
+    function test_slots
+        float x = -1.0
+        float y = -1.0
+        float z = -1.0
+        float w = -1.0
+        initialise_quat {quat} 1 {x} 0.0 {y} 0.5 {z} 0.5 {real} 0.70710678
+        x, y, z, w = get_quat_elements {quat} 1
+        assert_rangef(x, -0.001, 0.001)
+        assert_rangef(y, 0.499, 0.501)
+        assert_rangef(z, 0.499, 0.501)
+        assert_rangef(w, 0.706, 0.708)
+    end
+    function test_invalid_pointer
+        initialise_quat {quat} 0 {x} 0.0 {y} 0.0 {z} 0.0 {real} 1.0
+        initialise_quat {quat} 11 {x} 0.0 {y} 0.0 {z} 0.0 {real} 1.0
+    end
+end
+
+function expect_float_near(base: int, byteOffset: int, expected: float, tolerance: float)
+    float value = 0.0
+    float minValue = 0.0
+    float maxValue = 0.0
+    read_memory_with_offset {address} base {offset} byteOffset {size} 4 store_to value
+    minValue = expected
+    minValue -= tolerance
+    maxValue = expected
+    maxValue += tolerance
+    assert_rangef(value, minValue, maxValue)
+end

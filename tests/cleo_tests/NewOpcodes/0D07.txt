@@ -1,0 +1,106 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D07'
+test("0D07 (get_coords_offsets_relative_to_matrix)", tests)
+terminate_this_custom_script
+
+function tests
+    int mat = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should return the offset of a point relative to the matrix position", test_offset)
+    it("should invert a rotated and scaled matrix and round-trip with the forward command", test_rotated_scaled)
+    it("should invert a sheared matrix and round-trip with the forward command", test_sheared)
+    it("should work on the plugin's internal matrix slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        mat = allocate_memory {size} 64
+        initialise_matrix {matrix} mat {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 10.0 {posY} 20.0 {posZ} 30.0 {posFlags} 0
+    return
+
+    :cleanup
+        free_memory {address} mat
+        mat = 0
+    return
+
+    function test_offset(mat: int)
+        float x = 0.0
+        float y = 0.0
+        float z = 0.0
+        x, y, z = get_coords_offsets_relative_to_matrix {x} 13.0 {y} 25.0 {z} 30.0 {matrix} mat
+        assert_rangef(x, 2.999, 3.001)
+        assert_rangef(y, 4.999, 5.001)
+        assert_rangef(z, -0.001, 0.001)
+    end
+
+    function test_rotated_scaled(mat: int)
+        float x = 0.0
+        float y = 0.0
+        float z = 0.0
+        float wx = 0.0
+        float wy = 0.0
+        float wz = 0.0
+
+        // rotated 90 degrees about Z, right scaled by 2, position (10,20,30)
+        initialise_matrix {matrix} mat {rightX} 0.0 {rightY} 2.0 {rightZ} 0.0 {rightFlags} 0 {upX} -1.0 {upY} 0.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 10.0 {posY} 20.0 {posZ} 30.0 {posFlags} 0
+
+        // world point (8,22,33) maps to local (1,2,3)
+        x, y, z = get_coords_offsets_relative_to_matrix {x} 8.0 {y} 22.0 {z} 33.0 {matrix} mat
+        assert_rangef(x, 0.999, 1.001)
+        assert_rangef(y, 1.999, 2.001)
+        assert_rangef(z, 2.999, 3.001)
+
+        // forward transform returns the original world point
+        wx, wy, wz = get_offset_from_matrix_in_world_coords {self} mat {x} x {y} y {z} z
+        assert_rangef(wx, 7.999, 8.001)
+        assert_rangef(wy, 21.999, 22.001)
+        assert_rangef(wz, 32.999, 33.001)
+    end
+
+    function test_sheared(mat: int)
+        float x = 0.0
+        float y = 0.0
+        float z = 0.0
+        float wx = 0.0
+        float wy = 0.0
+        float wz = 0.0
+
+        // skewed basis: right=(1,0,0), up=(1,1,0), at=(0,0,1), pos=(10,20,30)
+        initialise_matrix {matrix} mat {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 1.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 10.0 {posY} 20.0 {posZ} 30.0 {posFlags} 0
+
+        // local (2,3,4) -> world (15,23,34)
+        x, y, z = get_coords_offsets_relative_to_matrix {x} 15.0 {y} 23.0 {z} 34.0 {matrix} mat
+        assert_rangef(x, 1.999, 2.001)
+        assert_rangef(y, 2.999, 3.001)
+        assert_rangef(z, 3.999, 4.001)
+
+        // forward transform returns the original world point
+        wx, wy, wz = get_offset_from_matrix_in_world_coords {self} mat {x} x {y} y {z} z
+        assert_rangef(wx, 14.999, 15.001)
+        assert_rangef(wy, 22.999, 23.001)
+        assert_rangef(wz, 33.999, 34.001)
+    end
+
+    function test_slots
+        float x = 0.0
+        float y = 0.0
+        float z = 0.0
+        initialise_matrix {matrix} 1 {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 10.0 {posY} 20.0 {posZ} 30.0 {posFlags} 0
+        x, y, z = get_coords_offsets_relative_to_matrix {x} 13.0 {y} 25.0 {z} 30.0 {matrix} 1
+        assert_rangef(x, 2.999, 3.001)
+        assert_rangef(y, 4.999, 5.001)
+        assert_rangef(z, -0.001, 0.001)
+    end
+    function test_invalid_pointer
+        float x = 0.0
+        float y = 0.0
+        float z = 0.0
+        x, y, z = get_coords_offsets_relative_to_matrix {x} 1.0 {y} 2.0 {z} 3.0 {matrix} 0
+        x, y, z = get_coords_offsets_relative_to_matrix {x} 1.0 {y} 2.0 {z} 3.0 {matrix} 11
+    end
+end

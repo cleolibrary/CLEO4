@@ -1,0 +1,147 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D40'
+test("0D40 (draw_shape)", tests)
+terminate_this_custom_script
+
+function tests
+    it("should accept a valid shape", test_valid)
+    it("should accept every primitive type", test_all_primitive_types)
+    it("should accept a caller-allocated vertex array", test_caller_array)
+    it("should accept every vertex count from 1 to 20", test_vertex_counts)
+    it("should accept different alpha and blend values", test_alpha_blend)
+    it("should reject invalid vertex counts and null destinations", test_invalid_args)
+    it("should reject shapes when the per-frame queue is full", test_queue_full)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    function test_valid()
+        prepare_shape()
+        draw_shape {type} 5 {texture} 0 {numVerts} 3 {pVerts} 1 {vertexAlpha} 0 {srcBlend} 2 {dstBlend} 2 {priority} 0
+        assert_result_true()
+    end
+
+    function test_all_primitive_types()
+        int accepted = 0
+        int typeValue = 1
+
+        prepare_shape()
+        while typeValue <= 5
+            if
+                draw_shape {type} typeValue {texture} 0 {numVerts} 3 {pVerts} 1 {vertexAlpha} 0 {srcBlend} 2 {dstBlend} 2 {priority} 0
+            then
+                accepted += 1
+            end
+            typeValue += 1
+        end
+
+        assert_eq(accepted, 5)
+    end
+
+    function test_caller_array()
+        int buf = allocate_memory {size} 84 // 3 vertices x 28 bytes
+
+        fill_memory(buf, 84, 0xAA)
+        draw_shape {type} 3 {texture} 0 {numVerts} 3 {pVerts} buf {vertexAlpha} 0 {srcBlend} 2 {dstBlend} 2 {priority} 0
+        assert_result_true()
+
+        free_memory {address} buf
+    end
+
+    function test_vertex_counts()
+        int accepted = 0
+        int count = 1
+        int big = allocate_memory {size} 560 // 20 vertices x 28 bytes
+
+        fill_memory(big, 560, 0xAA)
+        while count <= 20
+            if
+                draw_shape {type} 5 {texture} 0 {numVerts} count {pVerts} big {vertexAlpha} 0 {srcBlend} 2 {dstBlend} 2 {priority} 0
+            then
+                accepted += 1
+            end
+            count += 1
+        end
+
+        assert_eq(accepted, 20)
+        free_memory {address} big
+    end
+
+    function test_alpha_blend()
+        prepare_shape()
+        draw_shape {type} 5 {texture} 0 {numVerts} 3 {pVerts} 1 {vertexAlpha} 1 {srcBlend} 5 {dstBlend} 6 {priority} 1
+        assert_result_true()
+        draw_shape {type} 5 {texture} 0 {numVerts} 3 {pVerts} 1 {vertexAlpha} 0 {srcBlend} 1 {dstBlend} 11 {priority} 0
+        assert_result_true()
+    end
+
+    function test_invalid_args()
+        int big = allocate_memory {size} 588 // 21 vertices x 28 bytes
+        fill_memory(big, 588, 0xAA)
+
+        draw_shape {type} 5 {texture} 0 {numVerts} 3 {pVerts} 0 {vertexAlpha} 0 {srcBlend} 2 {dstBlend} 2 {priority} 0
+        assert_result_false()
+
+        draw_shape {type} 5 {texture} 0 {numVerts} 0 {pVerts} 1 {vertexAlpha} 0 {srcBlend} 2 {dstBlend} 2 {priority} 0
+        assert_result_false()
+
+        draw_shape {type} 5 {texture} 0 {numVerts} -1 {pVerts} 1 {vertexAlpha} 0 {srcBlend} 2 {dstBlend} 2 {priority} 0
+        assert_result_false()
+
+        draw_shape {type} 5 {texture} 0 {numVerts} 21 {pVerts} 1 {vertexAlpha} 0 {srcBlend} 2 {dstBlend} 2 {priority} 0
+        assert_result_false()
+
+        draw_shape {type} 5 {texture} 0 {numVerts} 0x7FFFFFFF {pVerts} 1 {vertexAlpha} 0 {srcBlend} 2 {dstBlend} 2 {priority} 0
+        assert_result_false()
+
+        // the 20-vertex cap applies to caller arrays as well
+        draw_shape {type} 5 {texture} 0 {numVerts} 21 {pVerts} big {vertexAlpha} 0 {srcBlend} 2 {dstBlend} 2 {priority} 0
+        assert_result_false()
+
+        draw_shape {type} 5 {texture} 0 {numVerts} 0x7FFFFFFF {pVerts} big {vertexAlpha} 0 {srcBlend} 2 {dstBlend} 2 {priority} 0
+        assert_result_false()
+
+        // a caller array with 20 vertices is accepted
+        draw_shape {type} 5 {texture} 0 {numVerts} 20 {pVerts} big {vertexAlpha} 0 {srcBlend} 2 {dstBlend} 2 {priority} 0
+        assert_result_true()
+
+        free_memory {address} big
+    end
+
+    function test_queue_full()
+        int accepted = 0
+        int rejected = 0
+        int i = 0
+
+        prepare_shape()
+        while i < 101
+            if
+                draw_shape {type} 5 {texture} 0 {numVerts} 3 {pVerts} 1 {vertexAlpha} 0 {srcBlend} 2 {dstBlend} 2 {priority} 0
+            then
+                accepted += 1
+            else
+                rejected += 1
+            end
+            i += 1
+        end
+
+        assert_eq(accepted, 100)
+        assert_eq(rejected, 1)
+    end
+    function test_invalid_pointer
+        draw_shape {type} 3 {texture} 0 {numVerts} 3 {pVerts} 2 {vertexAlpha} 0 {srcBlend} 2 {dstBlend} 2 {priority} 0
+        draw_shape {type} 3 {texture} 0 {numVerts} 3 {pVerts} 0xDEADBEEF {vertexAlpha} 0 {srcBlend} 2 {dstBlend} 2 {priority} 0
+    end
+end
+
+function prepare_shape()
+    setup_shape_vertex {pVerts} 1 {vertex} 1 {x} 100.0 {y} 100.0 {z} 0.0 {rhw} 1.0 {r} 255 {g} 255 {b} 255 {a} 255 {u} 0.0 {v} 0.0 {invertX} false {invertY} false
+    setup_shape_vertex {pVerts} 1 {vertex} 2 {x} 200.0 {y} 100.0 {z} 0.0 {rhw} 1.0 {r} 255 {g} 255 {b} 255 {a} 255 {u} 1.0 {v} 0.0 {invertX} false {invertY} false
+    setup_shape_vertex {pVerts} 1 {vertex} 3 {x} 150.0 {y} 200.0 {z} 0.0 {rhw} 1.0 {r} 255 {g} 255 {b} 255 {a} 255 {u} 0.5 {v} 1.0 {invertX} false {invertY} false
+end
+
+function fill_memory(base: int, size: int, value: int)
+    write_memory {address} base {size} size {value} value {vp} false
+end

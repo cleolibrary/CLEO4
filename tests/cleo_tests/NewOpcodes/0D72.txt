@@ -1,0 +1,29 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D72'
+test("0D72 (get_game_volume)", tests)
+terminate_this_custom_script
+
+function tests
+    it("should return whole numbers for type 0", test_int)
+    it("should return floats for type 1", test_float)
+    return
+
+    function test_int
+        int sfxVolume = -1
+        int radioVolume = -1
+        sfxVolume, radioVolume = get_game_volume {type} 0
+        assert_range(sfxVolume, 0, 100)
+        assert_range(radioVolume, 0, 100)
+    end
+
+    function test_float
+        float sfxVolume = -1.0
+        float radioVolume = -1.0
+        sfxVolume, radioVolume = get_game_volume {type} 1
+        assert_rangef(sfxVolume, 0.0, 100.0)
+        assert_rangef(radioVolume, 0.0, 100.0)
+    end
+end

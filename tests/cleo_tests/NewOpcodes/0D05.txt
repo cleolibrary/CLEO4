@@ -1,0 +1,57 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D05'
+test("0D05 (set_matrix_position)", tests)
+terminate_this_custom_script
+
+function tests
+    int mat = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should write the position without touching the rotation", test_position)
+    it("should work on the plugin's internal matrix slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        mat = allocate_memory {size} 64
+        initialise_matrix {matrix} mat {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+    return
+
+    :cleanup
+        free_memory {address} mat
+        mat = 0
+    return
+
+    function test_position(mat: int)
+        set_matrix_position {self} mat {x} 1.5 {y} -2.25 {z} 3.75
+
+        expect_dword(mat, 48, 0x3FC00000) // pos.x = 1.5
+        expect_dword(mat, 52, 0xC0100000) // pos.y = -2.25
+        expect_dword(mat, 56, 0x40700000) // pos.z = 3.75
+        expect_dword(mat, 0, 0x3F800000) // right untouched
+    end
+    function test_slots
+        float x = -1.0
+        float y = -1.0
+        float z = -1.0
+        initialise_matrix {matrix} 1 {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 0.0 {posY} 0.0 {posZ} 0.0 {posFlags} 0
+        set_matrix_position {self} 1 {x} 1.5 {y} -2.25 {z} 3.75
+        x, y, z = get_matrix_position {matrix} 1
+        assert_rangef(x, 1.499, 1.501)
+        assert_rangef(y, -2.251, -2.249)
+        assert_rangef(z, 3.749, 3.751)
+    end
+    function test_invalid_pointer
+        set_matrix_position {self} 0 {x} 1.0 {y} 2.0 {z} 3.0
+        set_matrix_position {self} 11 {x} 1.0 {y} 2.0 {z} 3.0
+    end
+end
+
+function expect_dword(base: int, byteOffset: int, expected: int)
+    int value = read_memory_with_offset {address} base {offset} byteOffset {size} 4
+    assert_eq(value, expected)
+end

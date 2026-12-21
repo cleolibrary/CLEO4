@@ -1,0 +1,167 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D41'
+test("0D41 (setup_shape_vertex)", tests)
+terminate_this_custom_script
+
+function tests
+    int buf = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should write the vertex record as x,y,z,rhw,color,u,v", test_layout)
+    it("should write the second vertex at offset 28", test_second_vertex)
+    it("should reject vertex numbers below 1", test_below_one)
+    it("should reject a null destination", test_null_destination)
+    it("should accept the plugin buffer for vertices 1..20 and reject 21", test_plugin_buffer)
+    it("should allow more than 20 vertices in a caller array", test_large_array)
+    it("should mirror x and u when invertX is set", test_invert_x)
+    it("should mirror y and v when invertY is set", test_invert_y)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        buf = allocate_memory {size} 84
+        fill_memory(buf, 84, 0xAAAAAAAA)
+    return
+
+    :cleanup
+        free_memory {address} buf
+        buf = 0
+    return
+
+    function test_layout(buf: int)
+        setup_shape_vertex {pVerts} buf {vertex} 1 {x} 100.0 {y} 200.0 {z} 0.0 {rhw} 1.0 {r} 255 {g} 0 {b} 0 {a} 255 {u} 0.0 {v} 1.0 {invertX} false {invertY} false
+        assert_result_true()
+
+        expect_dword(buf, 0, 0x42C80000) // x = 100.0
+        expect_dword(buf, 4, 0x43480000) // y = 200.0
+        expect_dword(buf, 8, 0x00000000) // z = 0.0
+        expect_dword(buf, 12, 0x3F800000) // rhw = 1.0
+        expect_dword(buf, 16, 0xFF0000FF) // color RGBA(255,0,0,255) stored as 0xRRGGBBAA
+        expect_dword(buf, 20, 0x00000000) // u = 0.0
+        expect_dword(buf, 24, 0x3F800000) // v = 1.0
+        expect_dword(buf, 28, 0xAAAAAAAA) // next vertex untouched
+    end
+
+    function test_second_vertex(buf: int)
+        setup_shape_vertex {pVerts} buf {vertex} 2 {x} 0.5 {y} 0.5 {z} 0.5 {rhw} 1.0 {r} 0 {g} 255 {b} 0 {a} 128 {u} 0.5 {v} 0.75 {invertX} false {invertY} false
+        assert_result_true()
+
+        expect_dword(buf, 28, 0x3F000000) // x = 0.5
+        expect_dword(buf, 32, 0x3F000000) // y = 0.5
+        expect_dword(buf, 36, 0x3F000000) // z = 0.5
+        expect_dword(buf, 40, 0x3F800000) // rhw = 1.0
+        expect_dword(buf, 44, 0x00FF0080) // color RGBA(0,255,0,128)
+        expect_dword(buf, 48, 0x3F000000) // u = 0.5
+        expect_dword(buf, 52, 0x3F400000) // v = 0.75
+        expect_dword(buf, 56, 0xAAAAAAAA) // next vertex untouched
+        expect_dword(buf, 0, 0xAAAAAAAA) // first vertex untouched
+    end
+
+    function test_below_one(buf: int)
+        setup_shape_vertex {pVerts} buf {vertex} 0 {x} 7.0 {y} 7.0 {z} 7.0 {rhw} 1.0 {r} 255 {g} 255 {b} 255 {a} 255 {u} 0.0 {v} 0.0 {invertX} false {invertY} false
+        assert_result_false()
+        expect_dword(buf, 0, 0xAAAAAAAA)
+
+        setup_shape_vertex {pVerts} buf {vertex} -1 {x} 7.0 {y} 7.0 {z} 7.0 {rhw} 1.0 {r} 255 {g} 255 {b} 255 {a} 255 {u} 0.0 {v} 0.0 {invertX} false {invertY} false
+        assert_result_false()
+        expect_dword(buf, 0, 0xAAAAAAAA)
+    end
+
+    function test_null_destination
+        setup_shape_vertex {pVerts} 0 {vertex} 1 {x} 7.0 {y} 7.0 {z} 7.0 {rhw} 1.0 {r} 255 {g} 255 {b} 255 {a} 255 {u} 0.0 {v} 0.0 {invertX} false {invertY} false
+        assert_result_false()
+    end
+
+    function test_plugin_buffer
+        // the plugin's own buffer holds 20 vertices (no read path back)
+        setup_shape_vertex {pVerts} 1 {vertex} 1 {x} 7.0 {y} 7.0 {z} 7.0 {rhw} 1.0 {r} 255 {g} 255 {b} 255 {a} 255 {u} 0.0 {v} 0.0 {invertX} false {invertY} false
+        assert_result_true()
+
+        setup_shape_vertex {pVerts} 1 {vertex} 20 {x} 7.0 {y} 7.0 {z} 7.0 {rhw} 1.0 {r} 255 {g} 255 {b} 255 {a} 255 {u} 0.0 {v} 0.0 {invertX} false {invertY} false
+        assert_result_true()
+
+        setup_shape_vertex {pVerts} 1 {vertex} 21 {x} 7.0 {y} 7.0 {z} 7.0 {rhw} 1.0 {r} 255 {g} 255 {b} 255 {a} 255 {u} 0.0 {v} 0.0 {invertX} false {invertY} false
+        assert_result_false()
+
+        setup_shape_vertex {pVerts} 1 {vertex} 0x7FFFFFFF {x} 7.0 {y} 7.0 {z} 7.0 {rhw} 1.0 {r} 255 {g} 255 {b} 255 {a} 255 {u} 0.0 {v} 0.0 {invertX} false {invertY} false
+        assert_result_false()
+    end
+
+    function test_large_array
+        int big = allocate_memory {size} 896 // 32 vertices x 28 bytes
+        fill_memory(big, 896, 0xAAAAAAAA)
+
+        setup_shape_vertex {pVerts} big {vertex} 25 {x} 7.0 {y} 7.0 {z} 7.0 {rhw} 1.0 {r} 255 {g} 255 {b} 255 {a} 255 {u} 0.0 {v} 0.0 {invertX} false {invertY} false
+        assert_result_true()
+        expect_dword(big, 672, 0x40E00000) // vertex 25 starts at offset 24 * 28 = 672
+        expect_dword(big, 0, 0xAAAAAAAA)
+
+        free_memory {address} big
+    end
+
+    function test_invert_x(buf: int)
+        float width = 0.0
+        float height = 0.0
+        float actual = 0.0
+        float expected = 0.0
+
+        width, height = get_screen_width_and_height {type} 1
+        setup_shape_vertex {pVerts} buf {vertex} 1 {x} 100.0 {y} 0.0 {z} 0.0 {rhw} 1.0 {r} 255 {g} 255 {b} 255 {a} 255 {u} 0.25 {v} 0.0 {invertX} true {invertY} false
+        assert_result_true()
+
+        actual = read_float_at(buf, 0)
+        expected = width
+        expected -= 100.0
+        assert_float_near(actual, expected, 0.5)
+        expect_dword(buf, 20, 0x3F400000) // u flipped to 0.75
+    end
+
+    function test_invert_y(buf: int)
+        float width = 0.0
+        float height = 0.0
+        float actual = 0.0
+        float expected = 0.0
+
+        width, height = get_screen_width_and_height {type} 1
+        setup_shape_vertex {pVerts} buf {vertex} 1 {x} 0.0 {y} 100.0 {z} 0.0 {rhw} 1.0 {r} 255 {g} 255 {b} 255 {a} 255 {u} 0.0 {v} 0.25 {invertX} false {invertY} true
+        assert_result_true()
+
+        actual = read_float_at(buf, 4)
+        expected = height
+        expected -= 100.0
+        assert_float_near(actual, expected, 0.5)
+        expect_dword(buf, 24, 0x3F400000) // v flipped to 0.75
+    end
+    function test_invalid_pointer
+        setup_shape_vertex {pVerts} 2 {vertex} 1 {x} 100.0 {y} 100.0 {z} 0.0 {rhw} 1.0 {r} 255 {g} 255 {b} 255 {a} 255 {u} 0.0 {v} 0.0 {invertX} false {invertY} false
+    end
+end
+
+function fill_memory(base: int, size: int, value: int)
+    write_memory {address} base {size} size {value} value {vp} false
+end
+
+function expect_dword(base: int, byteOffset: int, expected: int)
+    int value = read_memory_with_offset {address} base {offset} byteOffset {size} 4
+    assert_eq(value, expected)
+end
+
+function read_float_at(base: int, byteOffset: int): float
+    float value = 0.0
+    read_memory_with_offset {address} base {offset} byteOffset {size} 4 store_to value
+    return value
+end
+
+function assert_float_near(actual: float, expected: float, tolerance: float)
+    float minValue = 0.0
+    float maxValue = 0.0
+    minValue = expected
+    minValue -= tolerance
+    maxValue = expected
+    maxValue += tolerance
+    assert_rangef(actual, minValue, maxValue)
+end

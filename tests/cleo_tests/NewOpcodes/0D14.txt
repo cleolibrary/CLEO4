@@ -1,0 +1,70 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D14'
+test("0D14 (set_matrix_y_rotation)", tests)
+terminate_this_custom_script
+
+function tests
+    int mat = 0
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should rebuild the rotation as a Y rotation in degrees and keep the position", test_rotation)
+    it("should work on the plugin's internal matrix slots", test_slots)
+    xit("should reject an invalid pointer or out-of-range slot (disabled: crashes current plugin)", test_invalid_pointer)
+    return
+
+    :setup
+        mat = allocate_memory {size} 64
+        initialise_matrix {matrix} mat {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 1.0 {posY} 2.0 {posZ} 3.0 {posFlags} 0
+    return
+
+    :cleanup
+        free_memory {address} mat
+        mat = 0
+    return
+
+    function test_rotation(mat: int)
+        // start with a nonzero Z rotation and a position; the setter must discard that rotation
+        initialise_matrix {matrix} mat {rightX} 0.70710678 {rightY} 0.70710678 {rightZ} 0.0 {rightFlags} 0 {upX} -0.70710678 {upY} 0.70710678 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 1.0 {posY} 2.0 {posZ} 3.0 {posFlags} 0
+        set_matrix_y_rotation {matrix} mat {angle} 20.0
+
+        expect_float_near(mat, 0, 0.9396926, 0.001) // right.x = cos(20)
+        expect_float_near(mat, 4, 0.0, 0.001) // right.y
+        expect_float_near(mat, 8, -0.3420201, 0.001) // right.z = -sin(20)
+        expect_float_near(mat, 16, 0.0, 0.001) // up.x
+        expect_float_near(mat, 20, 1.0, 0.001) // up.y
+        expect_float_near(mat, 24, 0.0, 0.001) // up.z
+        expect_float_near(mat, 32, 0.3420201, 0.001) // at.x = sin(20)
+        expect_float_near(mat, 36, 0.0, 0.001) // at.y
+        expect_float_near(mat, 40, 0.9396926, 0.001) // at.z = cos(20)
+        expect_float_near(mat, 48, 1.0, 0.001) // position preserved
+        expect_float_near(mat, 52, 2.0, 0.001)
+        expect_float_near(mat, 56, 3.0, 0.001)
+    end
+    function test_slots
+        float xAngle = -1.0
+        initialise_matrix {matrix} 1 {rightX} 1.0 {rightY} 0.0 {rightZ} 0.0 {rightFlags} 0 {upX} 0.0 {upY} 1.0 {upZ} 0.0 {upFlags} 0 {atX} 0.0 {atY} 0.0 {atZ} 1.0 {atFlags} 0 {posX} 1.0 {posY} 2.0 {posZ} 3.0 {posFlags} 0
+        set_matrix_y_rotation {matrix} 1 {angle} 20.0
+        xAngle = get_matrix_x_angle {self} 1
+        assert_rangef(xAngle, 19.9, 20.1)
+    end
+    function test_invalid_pointer
+        set_matrix_y_rotation {matrix} 0 {angle} 20.0
+        set_matrix_y_rotation {matrix} 11 {angle} 20.0
+    end
+end
+
+function expect_float_near(base: int, byteOffset: int, expected: float, tolerance: float)
+    float value = 0.0
+    float minValue = 0.0
+    float maxValue = 0.0
+    read_memory_with_offset {address} base {offset} byteOffset {size} 4 store_to value
+    minValue = expected
+    minValue -= tolerance
+    maxValue = expected
+    maxValue += tolerance
+    assert_rangef(value, minValue, maxValue)
+end

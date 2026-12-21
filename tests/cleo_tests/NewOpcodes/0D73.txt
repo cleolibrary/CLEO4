@@ -1,0 +1,29 @@
+{$CLEO .s}
+{$USE NewOpcodes}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0D73'
+test("0D73 (get_screen_width_and_height)", tests)
+terminate_this_custom_script
+
+function tests
+    it("should return the screen size as whole numbers for type 0", test_int)
+    it("should return the screen size as floats for type 1", test_float)
+    return
+
+    function test_int
+        int width = -1
+        int height = -1
+        width, height = get_screen_width_and_height {type} 0
+        assert_range(width, 320, 8192)
+        assert_range(height, 200, 8192)
+    end
+
+    function test_float
+        float width = -1.0
+        float height = -1.0
+        width, height = get_screen_width_and_height {type} 1
+        assert_rangef(width, 320.0, 8192.0)
+        assert_rangef(height, 200.0, 8192.0)
+    end
+end
