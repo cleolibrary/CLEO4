@@ -17,6 +17,9 @@ function tests
     it("should substitute an invalid text argument", test9)
     it_cs5("should warn about extra values", test10_extra_values)
     it("should name the output argument when the buffer is invalid", test11_invalid_buffer)
+    it("should suspend when the format argument is not a string", test12_invalid_format_type)
+    it("should suspend when the format string pointer is invalid", test13_invalid_format_pointer)
+    it("should suspend on an invalid formatted string", test14_invalid_formatted_string)
     return
 
     function test1
@@ -196,8 +199,38 @@ function tests
     function test11_invalid_buffer
         assert_suspend_msg(@invalid_buffer, "Invalid '0x0' target pointer of output string argument #1 \"result\"")
     end
+
+    function test12_invalid_format_type
+        assert_suspend_msg(@invalid_format_type, "expected to be string, got int")
+    end
+
+    function test13_invalid_format_pointer
+        int staleCounter = CreateLineCounter("Invalid '0x2A' pointer")
+        assert_suspend(@invalid_format_pointer)
+        assert_line_not_added(staleCounter)
+        // the lower level string reader logs the same message as a warning in CS5
+        assert_cleo_log("Invalid '0x1200' pointer of input string argument")
+    end
+
+    function test14_invalid_formatted_string
+        assert_suspend_msg(@invalid_formatted_string, "Invalid formatted string")
+    end
 end
 
 :invalid_buffer
 string_format {buffer} 0x10 {format} "x" {args}
+assert(false) // unreachable
+
+:invalid_format_type
+string_format {buffer} 0@v {format} 123 {args}
+assert(false) // unreachable
+
+:invalid_format_pointer
+1@ = 0x1200
+shake_cam 42 // leaves 0x2A in opcodeParams[0];
+string_format {buffer} 0@v {format} 1@ {args}
+assert(false) // unreachable
+
+:invalid_formatted_string
+string_format {buffer} 0@v {format} "%q" {args}
 assert(false) // unreachable

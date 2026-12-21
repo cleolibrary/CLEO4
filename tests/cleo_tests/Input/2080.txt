@@ -10,6 +10,7 @@ function tests
     before_each(@cleanup)
     after_each(@cleanup)
     it("should detect key press event", test1)
+    it("should suspend on invalid key code", test2_invalid_key)
     return
     
     
@@ -48,4 +49,12 @@ function tests
         is_key_just_pressed {keyCode} KeyCode.Num5
         assert_result_false()
     end
+
+    function test2_invalid_key
+        assert_suspend_msg(@suspend_invalid_key, "Invalid key code (256) used")
+    end
 end
+
+:suspend_invalid_key
+is_key_just_pressed {keyCode} 256
+assert(false) // unreachable

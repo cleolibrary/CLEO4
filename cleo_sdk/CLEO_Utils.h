@@ -827,23 +827,29 @@ namespace CLEO
                 thread, false, "Input argument %s expected to be string, got %s", GetPeekedParamInfo().c_str(),
                 ToKindStr(_lastParamType, _lastParamArrayType)
             );
-            _lastParamType = DT_INVALID; // mark error
+            _lastParamType      = DT_INVALID; // mark error
+            _lastParamArrayType = eArrayType::AT_NONE;
             return nullptr;
         }
 
         // returns pointer to source data whenever possible
+        const bool isVariableInt = IsVariable(_lastParamType) && (_lastParamArrayType == eArrayType::AT_NONE ||
+                                                                  _lastParamArrayType == eArrayType::AT_INT);
+
+        const bool isPointerArg = IsImmInteger(_lastParamType) || isVariableInt;
+
+        // keep value for error message
+        DWORD pointerValue = isPointerArg ? CLEO_PeekIntOpcodeParam(thread) : 0;
+
         auto str = CLEO_ReadStringPointerOpcodeParam(thread, buffer, bufferSize);
 
         if (str == nullptr) // reading string failed
         {
-            auto isVariableInt = IsVariable(_lastParamType) && (_lastParamArrayType == eArrayType::AT_NONE ||
-                                                                _lastParamArrayType == eArrayType::AT_INT);
-            if ((IsImmInteger(_lastParamType) || isVariableInt) && // pointer argument type?
-                CLEO_GetOpcodeParamsArray()->dwParam <= MinValidAddress)
+            if (isPointerArg && pointerValue <= MinValidAddress)
             {
                 TrySuspendScript(
-                    thread, false, "Invalid '0x%X' pointer of input string argument %s",
-                    CLEO_GetOpcodeParamsArray()->dwParam, GetParamInfo().c_str()
+                    thread, false, "Invalid '0x%X' pointer of input string argument %s", pointerValue,
+                    GetParamInfo().c_str()
                 );
             }
             else
@@ -852,7 +858,8 @@ namespace CLEO
                 TrySuspendScript(thread, false, "Invalid input argument %s", GetParamInfo().c_str());
             }
 
-            _lastParamType = DT_INVALID; // mark error
+            _lastParamType      = DT_INVALID; // mark error
+            _lastParamArrayType = eArrayType::AT_NONE;
             return nullptr;
         }
 

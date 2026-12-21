@@ -1,0 +1,57 @@
+{$CLEO .s}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '2504'
+test("2504 (set_audio_stream_volume_with_transition)", tests)
+terminate_this_custom_script
+
+const Test_File = "cleo:\cleo_tests\Audio\Ding.mp3"
+
+function tests
+    int stream
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should set volume instantly with zero transition time", test1)
+    it("should clamp negative volume to zero", test2)
+    it("should transition volume over time", test3)
+    return
+
+    :setup
+        stream = load_audio_stream Test_File
+        assert_result_true()
+    return
+
+    :cleanup
+        remove_audio_stream stream
+        stream = -1
+    return
+
+    function test1(stream: int)
+        float volume = 0.0
+
+        set_audio_stream_volume_with_transition stream {volume} 0.5 {timeMs} 0
+        volume = get_audio_stream_volume stream
+        assert_eqf(volume, 0.5)
+    end
+
+    function test2(stream: int)
+        float volume = 0.0
+
+        set_audio_stream_volume_with_transition stream {volume} -2.0 {timeMs} 0
+        volume = get_audio_stream_volume stream
+        assert_eqf(volume, 0.0)
+    end
+
+    function test3(stream: int)
+        float volume = 0.0
+
+        set_audio_stream_volume_with_transition stream {volume} 0.25 {timeMs} 200
+        volume = get_audio_stream_volume stream
+        assert_eqf(volume, 1.0) // not applied immediately
+
+        wait {time} 400
+        volume = get_audio_stream_volume stream
+        assert_rangef(volume, 0.249, 0.251)
+    end
+end

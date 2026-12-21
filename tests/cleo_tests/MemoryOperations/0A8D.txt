@@ -14,6 +14,8 @@ function tests
     it("should read 3 bytes", test4)
     it("should read 4 bytes", test5)
     it("should read float", test6)
+    it("should suspend on a negative read size", test7_negative_size)
+    it("should suspend on a read size greater than supported", test8_size_too_large)
     
     return
     
@@ -73,9 +75,27 @@ function tests
         assert_eq(2@, 125.0)
     end
 
+    function test7_negative_size
+        assert_suspend_msg(@suspend_negative_size, "Invalid '-1' size argument")
+    end
+
+    function test8_size_too_large
+        assert_suspend_msg(@suspend_size_too_large, "Invalid '5' size argument")
+    end
+
     :DATA
     hex
         44 33 22 11
         "some longer testing text" 00
     end
 end
+
+:suspend_negative_size
+int 0@
+0@ = read_memory {address} 0x7FFFFFFF {size} -1 {vp} false
+assert(false) // unreachable
+
+:suspend_size_too_large
+int 0@
+0@ = read_memory {address} 0x7FFFFFFF {size} 5 {vp} false
+assert(false) // unreachable

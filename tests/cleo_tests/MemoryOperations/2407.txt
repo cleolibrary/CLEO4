@@ -15,6 +15,7 @@ function tests
     it("should compare 8 bytes", test6)
     it("should detect a difference at byte 9", test7)
     it("should detect a difference at byte 16", test8)
+    it("should suspend on a negative size", test9_negative_size)
     return
 
 
@@ -88,7 +89,15 @@ function tests
         is_memory_equal addressA addressB {size} 16 // tested opcode
         assert_result_false()
     end
+
+    function test9_negative_size
+        assert_suspend_msg(@suspend_negative_size, "Invalid '-1' size argument")
+    end
 end
+
+:suspend_negative_size
+is_memory_equal 0x400000 0x400100 {size} -1
+assert(false) // unreachable
 
 
 :DATA_A

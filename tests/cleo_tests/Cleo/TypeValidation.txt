@@ -18,6 +18,7 @@ function tests
     it_cs5_strict("should suspend on float output type mismatch in strict mode", test_float_output_mismatch_strict)
     it_cs5_nonstrict("should accept float output type mismatch in non-strict mode", test_float_output_mismatch_accept)
     it_cs4("should accept float output type mismatch in CS4 mode", test_float_output_mismatch_accept)
+    it("should suspend on an unsupported string parameter type", test7_invalid_string_arg)
     return
 
     function test_int_input_mismatch_strict
@@ -55,6 +56,10 @@ function tests
         end
         assert(true)
     end
+
+    function test7_invalid_string_arg
+        assert_suspend_msg(@suspend_invalid_string_arg, "Invalid input argument")
+    end
 end
 
 
@@ -76,5 +81,13 @@ assert(false) // unreachable
 // 0AEE: pow 1.0 ^ 2.0 -> 0@s (string var where float output expected)
 hex
     EE 0A 06 00 00 80 3F 06 00 00 00 40 0B 00 00
+end
+assert(false) // unreachable
+
+:suspend_invalid_string_arg
+// Deliberately mismatched array parameter: 
+// DT_LVAR_ARRAY (0x08, Sanny only uses it for int/float arrays) with an AT_STRING flag (0x03).
+hex
+    00 26 08 00 00 14 00 01 03
 end
 assert(false) // unreachable

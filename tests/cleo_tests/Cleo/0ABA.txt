@@ -1,0 +1,123 @@
+{$CLEO .s}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0ABA'
+test("0ABA (terminate_all_custom_scripts_with_this_name)", tests)
+terminate_this_custom_script
+
+function tests
+    it("should terminate all custom scripts with the given name", test1)
+    it("should leave scripts with other names running", test2)
+    it("should do nothing when no script matches", test3)
+    it("should terminate the calling script when its own name matches", test4_self)
+    return
+
+    function test1
+        stream_custom_script {scriptFileName} "cleo_tests/Cleo/0ABA_target.cs"
+        assert_result_true()
+        int script1 = get_script_struct_just_created
+
+        stream_custom_script {scriptFileName} "cleo_tests/Cleo/0ABA_target.cs"
+        assert_result_true()
+        int script2 = get_script_struct_just_created
+        assert_neq(script1, script2)
+
+        wait_for_script_name("ABATGT")
+        CLEO_IsValidScriptPtr(script1)
+        assert_result_true()
+        CLEO_IsValidScriptPtr(script2)
+        assert_result_true()
+
+        terminate_all_custom_scripts_with_this_name {name} "ABATGT"
+        int marker = 0x1234
+        wait {time} 0
+
+        assert_eq(marker, 0x1234) // caller continued
+        CLEO_IsValidScriptPtr(script1)
+        assert_result_false()
+        CLEO_IsValidScriptPtr(script2)
+        assert_result_false()
+        int remaining = get_script_struct_named {scriptName} "ABATGT"
+        assert_eq(remaining, 0)
+    end
+
+    function test2
+        stream_custom_script {scriptFileName} "cleo_tests/Cleo/0ABA_target.cs"
+        assert_result_true()
+        int target = get_script_struct_just_created
+        wait_for_script_name("ABATGT")
+
+        int child = CreateCustomScriptFromLabel(@hold)
+        assert_ptr(child)
+        wait {time} 0
+
+        terminate_all_custom_scripts_with_this_name {name} "ABATGT"
+        wait {time} 0
+
+        CLEO_IsValidScriptPtr(target)
+        assert_result_false()
+        CLEO_IsValidScriptPtr(child)
+        assert_result_true()
+        CLEO_IsScriptRunning(child)
+        assert_result_true()
+
+        terminate_script {address} child
+        wait {time} 0
+        CLEO_IsValidScriptPtr(child)
+        assert_result_false()
+    end
+
+    function test3
+        terminate_all_custom_scripts_with_this_name {name} "ABANONE"
+        int marker = 0x5678
+        wait {time} 0
+
+        assert_eq(marker, 0x5678)
+        int remaining = get_script_struct_named {scriptName} "ABANONE"
+        assert_eq(remaining, 0)
+        int current = get_this_script_struct
+        CLEO_IsValidScriptPtr(current)
+        assert_result_true()
+    end
+
+    function test4_self
+        $100 = 1
+        $101 = -1
+        stream_custom_script {scriptFileName} "cleo_tests/Cleo/0ABA_self.cs"
+        assert_result_true()
+        int child = get_script_struct_just_created
+        assert_ptr(child)
+
+        while is_script_running child
+            wait {time} 0
+        end
+        wait {time} 0
+
+        assert_eq($100, 1)  // reached the opcode
+        assert_eq($101, -1) // did not continue after terminating itself
+        int remaining = get_script_struct_named {scriptName} "ABASELF"
+        assert_eq(remaining, 0)
+        $100 = 0
+        $101 = 0
+    end
+
+    function wait_for_script_name(expectedName: string)
+        int found = 0
+        int frames = 0
+        while found == 0
+            wait {time} 0
+            found = get_script_struct_named {scriptName} expectedName
+            frames++
+            if frames > 30
+            then
+                assert(false)
+                terminate_this_custom_script
+            end
+        end
+    end
+end
+
+:hold
+while true
+    wait {time} 0
+end

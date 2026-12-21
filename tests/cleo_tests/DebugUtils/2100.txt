@@ -1,0 +1,44 @@
+{$CLEO .s}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '2100'
+test("2100 (breakpoint)", tests)
+terminate_this_custom_script
+
+const CODE_PAUSE_ADDR = 0xB7CB48
+
+function tests
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should be ignored when debug mode is off", test1)
+    return
+
+    :setup
+        debug_off
+    return
+
+    :cleanup
+        debug_on
+        wait {time} 0
+    return
+
+    function test1
+        int marker = 0
+
+        breakpoint false "ignored %s %d" "name" 42
+        marker = 1
+        assert_eq(marker, 1)
+
+        breakpoint true "ignored name"
+        marker = 2
+        assert_eq(marker, 2)
+
+        breakpoint
+        marker = 3
+        assert_eq(marker, 3)
+
+        int paused = read_memory {address} CODE_PAUSE_ADDR {size} 1 {vp} false
+        assert_eq(paused, 0)
+    end
+end

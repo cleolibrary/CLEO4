@@ -16,6 +16,7 @@ function tests
     it("should pause a new stream", test1)
     it("should play the stream", test2)
     it("should stop the stream", test3)
+    it("should suspend on an invalid stream handle", test4_invalid_stream)
     return
 
 
@@ -56,4 +57,12 @@ function tests
         state = get_audio_stream_state stream
         assert_eq(state, -1) // AudioStreamState.Stopped
     end
+
+    function test4_invalid_stream
+        assert_suspend_msg(@suspend_invalid_stream, "Invalid or already closed '0xDEADBEEF' audio stream handle param")
+    end
 end
+
+:suspend_invalid_stream
+set_audio_stream_state 0xDEADBEEF {action} AudioStreamAction.Play
+assert(false) // unreachable

@@ -8,6 +8,7 @@ terminate_this_custom_script
 function tests
 
     it("should return valid pointer", test1)
+    it("should suspend on a constant input", test2_constant_input)
     return
 
     function test1
@@ -21,6 +22,10 @@ function tests
         assert_eq(val2, 0x11223344)
     end
 
+    function test2_constant_input
+        assert_suspend_msg(@suspend_constant_input, "Input argument expected to be a variable, got constant")
+    end
+
     :DATA
     hex
         44 33 22 11
@@ -28,3 +33,8 @@ function tests
     end
 
 end
+
+:suspend_constant_input
+int 0@
+0@ = get_var_pointer 42
+assert(false) // unreachable

@@ -1,0 +1,85 @@
+{$CLEO .s}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name 'Dispatch'
+test("Core dispatcher script flow suspends", tests)
+terminate_this_custom_script
+
+
+function tests
+    it_cs5("should suspend when the previous opcode left bIsProcessing set", test1_processing_flag)
+    it_cs5("should suspend when a script reaches the end of its code", test2_end_of_code)
+    it("should mask the opcode negation flag before dispatch", test3_high_bit_opcode)
+    return
+
+
+    function test1_processing_flag
+        int lineCounter = CreateLineCounter("Unexpected opcode [0001]")
+
+        int worker = 0
+        if worker = CreateCustomScriptFromLabel(@c01_worker)
+        then
+            // CRunningScript flags byte at offset 0xDF: bit 0 = bIsCustom, bit 1 = bIsProcessing.
+            // Set bIsProcessing before the worker runs its first opcode.
+            write_memory_with_offset {address} worker {offset} 0xDF {size} 1 {value} 3
+
+            // the worker starts on the next frame; its first opcode (wait 0) is rejected
+            wait {time} 0
+            wait {time} 0
+
+            CLEO_IsValidScriptPtr(worker)
+            assert_result_true()
+            CLEO_IsScriptRunning(worker)
+            assert_result_false()
+            assert_line_added(lineCounter)
+
+            terminate_script {address} worker
+        else
+            assert(false)
+        end
+    end
+
+    function test2_end_of_code
+        int lineCounter = CreateLineCounter("Code execution reached end of script")
+
+        stream_custom_script {scriptFileName} "cleo_tests/Cleo/noTerminate.cs"
+        int worker = get_script_struct_just_created
+        assert_neq(worker, 0)
+
+        int frames = 0
+        while is_script_running worker
+            wait {time} 0
+            frames++
+            if frames > 100
+            then
+                assert(false)
+            end
+        end
+        wait {time} 0
+
+        CLEO_IsValidScriptPtr(worker)
+        assert_result_true()
+        CLEO_IsScriptRunning(worker)
+        assert_result_false()
+        assert_line_added(lineCounter)
+
+        terminate_script {address} worker
+    end
+
+    function test3_high_bit_opcode
+        // Raw opcode word 0x8000 is masked to 0x0000 (NOP) by the game dispatcher
+        // (CRunningScript::Process does `and eax, 7FFFh` before calling the handler),
+        // so the `opcode > Opcode_Max` guard cannot be reached from script code.
+        int lineCounter = CreateLineCounter("out of supported range")
+        hex
+            00 80
+        end
+        assert(true)
+        assert_line_not_added(lineCounter)
+    end
+end
+
+
+:c01_worker
+wait {time} 0
+terminate_this_custom_script

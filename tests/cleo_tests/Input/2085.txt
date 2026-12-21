@@ -9,6 +9,8 @@ terminate_this_custom_script
 
 function tests
     it("should return controller keys bindings", test1) // assumes default game key bindings!
+    it("should suspend on invalid action", test2_invalid_action)
+    it("should suspend on invalid altKeyIdx", test3_invalid_alt_key)
     return
     
     
@@ -35,4 +37,22 @@ function tests
         assert_result_false() // unbound
         assert_eq(key, -1) // unchanged
     end
+
+    function test2_invalid_action
+        assert_suspend_msg(@suspend_invalid_action, "Invalid value (-1) of 'action' argument")
+    end
+
+    function test3_invalid_alt_key
+        assert_suspend_msg(@suspend_invalid_alt_key, "Invalid value (-1) of 'altKeyIdx' argument")
+    end
 end
+
+:suspend_invalid_action
+int 0@
+0@ = get_controller_key {action} -1 {altKey} ControllerAltKey.Primary
+assert(false) // unreachable
+
+:suspend_invalid_alt_key
+int 0@
+0@ = get_controller_key {action} ControllerAction.CameraChange {altKey} -1
+assert(false) // unreachable

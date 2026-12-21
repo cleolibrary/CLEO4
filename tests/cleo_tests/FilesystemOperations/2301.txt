@@ -19,6 +19,7 @@ function tests
     it("should read 3 bytes", test4)
     it("should read 4 bytes", test5)
     it("should read 6 bytes", test6)
+    it("should suspend on a negative size", test7_negative_size)
     return
 
 
@@ -115,4 +116,22 @@ function tests
         assert_eq(buf, 0xCCDDEEFF)  // "FF EE DD CC"
         assert_eq(buf2, 0xccccAABB) // "AA BB"
     end
+
+    function test7_negative_size(fh: int)
+        int slot = get_label_pointer @handle_slot
+        write_memory_with_offset {address} slot {offset} 0 {size} 4 {value} fh
+        assert_suspend_msg(@suspend_negative_size, "Invalid size argument (-1)")
+    end
 end
+
+:handle_slot
+hex
+    00(4)
+end
+
+:suspend_negative_size
+int 0@
+0@ = get_label_pointer @handle_slot
+0@ = read_memory_with_offset {address} 0@ {offset} 0 {size} 4
+read_block_from_file {self} 0@ {size} -1 {address} 0xDEADBEEF
+assert(false) // unreachable

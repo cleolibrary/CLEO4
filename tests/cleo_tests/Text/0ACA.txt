@@ -1,0 +1,81 @@
+{$CLEO .s}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0ACA'
+test("0ACA (print_help_string)", tests)
+terminate_this_custom_script
+
+function tests
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should display the help message text", test1)
+    it("should accept a long string variable", test2)
+    it_cs5("should add CLEO help message to brief history", test3_cs5)
+    it_cs4("should not add CLEO help message to brief history", test3_cs4)
+    it_cs5("should reset brief flag after help message", test4_cs5)
+    it_cs4("should not reset brief flag in legacy mode", test4_cs4)
+    return
+
+    :setup
+        clear_prints
+        CMessages_ClearPreviousBriefArray()
+        add_next_message_to_previous_briefs {state} true // restore flag
+        write_memory {address} 0xBAAEC0 {size} 1 {value} 0 {vp} false // allow help message
+    return
+
+    :cleanup
+        clear_prints
+        CMessages_ClearPreviousBriefArray()
+        add_next_message_to_previous_briefs {state} true
+        write_memory {address} 0xBAA7A0 {size} 1 {value} 0 {vp} false // clear help buffer
+    return
+
+    function test1
+        print_help_string {text} "Help message 0ACA"
+        int marker = 0x1234
+        assert_eq(marker, 0x1234)
+        assert_help_message("Help message 0ACA")
+    end
+
+    function test2
+        longString msg = "Help var 0ACA"
+
+        print_help_string {text} msg
+        int marker = 0x2345
+        assert_eq(marker, 0x2345)
+        assert_help_message("Help var 0ACA")
+    end
+
+    function test3_cs5
+        print_help_string {text} "Help brief 0ACA"
+        assert_brief_at(0, "Help brief 0ACA")
+    end
+
+    function test3_cs4
+        print_help_string {text} "Help brief 0ACA"
+        int brief = getBriefTextAt(0)
+        assert_eq(brief, 0)
+    end
+
+    function test4_cs5
+        add_next_message_to_previous_briefs {state} false
+        assert_brief_flag(false)
+        print_help_string {text} "Help flag 0ACA"
+        assert_brief_flag(true) // flag must be reset to true after help message
+    end
+
+    function test4_cs4
+        add_next_message_to_previous_briefs {state} false
+        assert_brief_flag(false)
+        print_help_string {text} "Help flag 0ACA cs4"
+        assert_brief_flag(false) // flag must NOT be reset for legacy scripts
+    end
+end
+
+function assert_help_message(expected: string)
+    int actual = 0xBAA7A0
+    assert_eqs(actual, expected)
+end
+
+{$INCLUDE_ONCE helpers.inc}

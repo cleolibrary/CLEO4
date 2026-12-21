@@ -15,6 +15,8 @@ function tests
     before_each(@cleanup)
     after_each(@cleanup)
     it("should return just pressed key code", test1)
+    it("should suspend on invalid minKeyCode", test2_invalid_min)
+    it("should suspend on invalid maxKeyCode", test3_invalid_max)
     return
     
     
@@ -91,4 +93,22 @@ function tests
         assert_result_true()
         assert_eq(key, Key_6)
     end
+
+    function test2_invalid_min
+        assert_suspend_msg(@suspend_invalid_min, "Invalid value (256) of 'minKeyCode' argument")
+    end
+
+    function test3_invalid_max
+        assert_suspend_msg(@suspend_invalid_max, "Invalid value (256) of 'maxKeyCode' argument")
+    end
 end
+
+:suspend_invalid_min
+int 0@
+0@ = get_key_just_pressed_in_range {minKeyCode} 256 {maxKeyCode} 256
+assert(false) // unreachable
+
+:suspend_invalid_max
+int 0@
+0@ = get_key_just_pressed_in_range {minKeyCode} 0 {maxKeyCode} 256
+assert(false) // unreachable

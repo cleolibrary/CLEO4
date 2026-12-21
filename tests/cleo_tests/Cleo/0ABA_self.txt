@@ -1,0 +1,8 @@
+{$CLEO .cs}
+
+script_name 'ABASELF'
+
+$100 = 1
+terminate_all_custom_scripts_with_this_name {name} "ABASELF"
+$101 = 1
+terminate_this_custom_script

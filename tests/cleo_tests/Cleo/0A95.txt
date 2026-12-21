@@ -1,0 +1,45 @@
+{$CLEO .s}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0A95'
+test("0A95 (save_this_custom_script)", tests)
+terminate_this_custom_script
+
+function tests
+    it("should mark the current custom script as save-enabled", test1)
+    it("should stay disabled when the opcode was not called", test2)
+    return
+
+    function test1
+        int lineCounter = CreateLineCounter("Stopping custom script named '0a95'")
+        int child = CreateCustomScriptFromLabel(@save_and_stop)
+        assert_ptr(child)
+
+        while is_script_running child
+            wait {time} 0
+        end
+        wait {time} 0
+
+        assert_line_added(lineCounter)
+    end
+
+    function test2
+        int lineCounter = CreateLineCounter("Stopping custom script named '0a95'")
+        int child = CreateCustomScriptFromLabel(@just_stop)
+        assert_ptr(child)
+
+        while is_script_running child
+            wait {time} 0
+        end
+        wait {time} 0
+
+        assert_line_not_added(lineCounter)
+    end
+end
+
+:save_and_stop
+save_this_custom_script
+terminate_this_custom_script
+
+:just_stop
+terminate_this_custom_script

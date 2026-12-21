@@ -7,6 +7,7 @@ terminate_this_custom_script
 
 function tests
     it("should clear bits", test1)
+    it("should suspend on invalid bit index", test2_invalid_bit_index)
     return
     
     function test1
@@ -33,5 +34,14 @@ function tests
         value = 0x12345678
         clear_bit {var_number} value {bitIndex} 31 // was not set
         assert_eq(value, 0x12345678)
-    end    
+    end
+
+    function test2_invalid_bit_index
+        assert_suspend_msg(@suspend_invalid_bit_index, "Invalid '-1' bit index argument")
+    end
 end
+
+:suspend_invalid_bit_index
+int 0@
+clear_bit {var_number} 0@ {bitIndex} -1
+assert(false) // unreachable

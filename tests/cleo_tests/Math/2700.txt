@@ -9,6 +9,7 @@ function tests
     it("should has no bit set", test1)
     it("should has all bits set", test2)
     it("should test some bits", test3)
+    it("should suspend on invalid bit index", test4_invalid_bit_index)
     return
     
     function test1
@@ -224,4 +225,12 @@ function tests
         is_bit_set {number} 0x80000000 {bitIndex} 31
         assert_result_true()
     end
+
+    function test4_invalid_bit_index
+        assert_suspend_msg(@suspend_invalid_bit_index, "Invalid '32' bit index argument")
+    end
 end
+
+:suspend_invalid_bit_index
+is_bit_set {number} 0 {bitIndex} 32
+assert(false) // unreachable

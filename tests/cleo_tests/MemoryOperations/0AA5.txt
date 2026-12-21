@@ -9,6 +9,16 @@ terminate_this_custom_script
 function tests
     it_cs5("should call function and set condition result", test1_cs5)
     it_cs4("should call function and don't set condition result", test1_cs4)
+    it("should suspend on too many arguments", test2_too_many_args)
+    it("should suspend when declaring too many arguments", test2b_declared_too_many)
+    it_cs5_strict("should suspend on argument count mismatch in strict mode", test3_mismatch_strict)
+    it_cs5_nonstrict("should accept argument count mismatch in non-strict mode", test3_mismatch_accept)
+    it_cs4("should accept argument count mismatch in CS4 mode", test3_mismatch_accept)
+    it_cs5_nonstrict("should zero missing arguments in non-strict mode", test3_missing_args_zero)
+    it_cs4("should zero missing arguments in CS4 mode", test3_missing_args_zero)
+    it("should suspend on too many string arguments", test4_too_many_strings)
+    it("should suspend on invalid param type", test5_invalid_param_type)
+    it("should suspend when stack position changed", test6_stack_changed)
     return
 
 
@@ -46,6 +56,112 @@ function tests
         call_function {address} funcPtr {numArgs} 1 {pop} 1 {args} 1
         assert_result_true()
     end
+
+    function test2_too_many_args
+        assert_suspend_msg(@suspend_too_many_args, "Provided more (33) than supported (32) arguments")
+    end
+
+    function test2b_declared_too_many
+        assert_suspend_msg(@suspend_declared_too_many, "Declared more (33) than supported (32) arguments")
+        assert_suspend_msg(@suspend_declared_too_many_return, "Declared more (33) than supported (32) arguments")
+    end
+
+    function test3_mismatch_strict
+        assert_suspend_msg(@suspend_mismatch, "Argument count mismatch: provided 0, declared 1")
+    end
+
+    function test3_mismatch_accept
+        int funcPtr = get_label_pointer @ret_zero
+        call_function {address} funcPtr {numArgs} 1 {pop} 1
+        assert(true)
+    end
+
+    function test3_missing_args_zero
+        int funcPtr = get_label_pointer @first_arg
+        int result = 0
+
+        // fill static arguments[] with a non-zero value from a previous call
+        result = call_function_return {address} funcPtr {numArgs} 1 {pop} 1 {args} 0x11223344
+        assert_eq(result, 0x11223344)
+
+        // declared 1 arg, provided 0; missing arg must be zero, not stale
+        result = 0x666
+        result = call_function_return {address} funcPtr {numArgs} 1 {pop} 1
+        assert_eq(result, 0)
+    end
+
+    function test4_too_many_strings
+        assert_suspend_msg(@suspend_too_many_strings, "Provided more (6) than supported (5) string arguments")
+    end
+
+    function test5_invalid_param_type
+        assert_suspend_msg(@suspend_invalid_param_type, "Invalid param type")
+    end
+
+    function test6_stack_changed
+        assert_suspend_msg(@suspend_stack_changed, "Function call left stack position changed")
+    end
+end
+
+:suspend_too_many_args
+// 0AA5: address 0x401000, numArgs 33, pop 0, then 33 DT_BYTE arguments of value 1
+hex
+    A5 0A 01 00 10 40 00 04 21 04 00
+    04 01 04 01 04 01 04 01 04 01
+    04 01 04 01 04 01 04 01 04 01
+    04 01 04 01 04 01 04 01 04 01
+    04 01 04 01 04 01 04 01 04 01
+    04 01 04 01 04 01 04 01 04 01
+    04 01 04 01 04 01 04 01 04 01
+    04 01 04 01 04 01
+    00
+end
+assert(false) // unreachable
+
+:suspend_mismatch
+call_function {address} 0x401000 {numArgs} 1 {pop} 1
+assert(false) // unreachable
+
+:suspend_declared_too_many
+call_function {address} 0x401000 {numArgs} 33 {pop} 33
+assert(false) // unreachable
+
+:suspend_declared_too_many_return
+int 0@
+0@ = call_function_return {address} 0x401000 {numArgs} 33 {pop} 33
+assert(false) // unreachable
+
+:suspend_too_many_strings
+call_function {address} 0x401000 {numArgs} 6 {pop} 6 {args} "a" "b" "c" "d" "e" "f"
+assert(false) // unreachable
+
+:suspend_invalid_param_type
+// 0AA5: address 0x401000, numArgs 1, pop 1, one argument with invalid type 0xFF
+hex
+    A5 0A 01 00 10 40 00 04 01 04 01 FF 00
+end
+assert(false) // unreachable
+
+:suspend_stack_changed
+int 0@
+0@ = get_label_pointer @bad_stack
+call_function {address} 0@ {numArgs} 1 {pop} 1 {args} 42
+assert(false) // unreachable
+
+:ret_zero
+hex
+    31 C0 C3 // xor eax, eax; ret
+end
+
+:first_arg
+hex
+    8B 44 24 04 // mov eax, [esp+4]
+    C3          // ret
+end
+
+:bad_stack
+hex
+    31 C0 C2 04 00 // xor eax, eax; ret 4
 end
 
 

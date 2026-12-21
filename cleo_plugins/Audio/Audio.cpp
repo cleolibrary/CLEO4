@@ -159,13 +159,18 @@ class Audio
     static OpcodeResult __stdcall opcode_0AAE(CLEO::CRunningScript* thread)
     {
         auto stream = (CAudioStream*)OPCODE_READ_PARAM_UINT();
-        if (stream != nullptr && !soundSystem.HasStream(stream))
+        if (stream == nullptr)
         {
-            SUSPEND_COMPAT("Invalid or already closed '0x%X' audio stream handle param", stream);
+            return OR_CONTINUE;
         }
 
-        if (stream) soundSystem.DestroyStream(stream);
+        if (!soundSystem.HasStream(stream))
+        {
+            SUSPEND_COMPAT("Invalid or already closed '0x%X' audio stream handle param", stream);
+            return OR_CONTINUE;
+        }
 
+        soundSystem.DestroyStream(stream);
         return OR_CONTINUE;
     }
 

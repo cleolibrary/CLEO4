@@ -10,6 +10,9 @@ const Test_File = "cleo\.cleo_config.ini"
 
 function tests
     it("should close the file and release the handle", test1)
+    it_cs5_strict("should suspend on an invalid file handle in strict mode", test2_invalid_strict)
+    it_cs5_nonstrict("should ignore an invalid file handle in non-strict mode", test2_invalid_ignored)
+    it_cs4("should ignore an invalid file handle in CS4 mode", test2_invalid_ignored)
     return
 
 
@@ -30,4 +33,17 @@ function tests
 
         close_file fh
     end
+
+    function test2_invalid_strict
+        assert_suspend_msg(@suspend_invalid_handle, "Invalid or already closed '0xDEADBEEF' file handle param")
+    end
+
+    function test2_invalid_ignored
+        close_file {self} 0xDEADBEEF
+        assert(true)
+    end
 end
+
+:suspend_invalid_handle
+close_file {self} 0xDEADBEEF
+assert(false) // unreachable

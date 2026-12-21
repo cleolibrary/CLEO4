@@ -15,6 +15,7 @@ function tests
     after_each(@cleanup)
 
     it("should play a 3d stream at the given object", test1)
+    it("should suspend on invalid object handle", test2_invalid_object)
     return
 
 
@@ -46,7 +47,15 @@ function tests
         state = get_audio_stream_state stream
         assert_eq(state, 1) // AudioStreamState.Playing
     end
+
+    function test2_invalid_object
+        assert_suspend_msg(@suspend_invalid_object_handle, "Invalid object handle '0x7FFFFFFF' input argument")
+    end
 end
+
+:suspend_invalid_object_handle
+set_play_3d_audio_stream_at_object 0 {object} 0x7FFFFFFF
+assert(false) // unreachable
 
 
 function SpawnObject(modelIdx: int): int

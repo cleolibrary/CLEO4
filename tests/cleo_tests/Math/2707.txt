@@ -9,6 +9,7 @@ terminate_this_custom_script
 function tests
     it("should pick single random text", test1)
     it("should pick random texts", test2)
+    it("should suspend on insufficient arguments", test3_insufficient_args)
     return
     
     function test1
@@ -52,4 +53,12 @@ function tests
 		total += cCount
 		assert_eq(total, 300) // only expected texts were returned
     end
+
+    function test3_insufficient_args
+        assert_suspend_msg(@suspend_insufficient_args, "Insufficient number of arguments")
+    end
 end
+
+:suspend_insufficient_args
+pick_random_text {values} "Test"
+assert(false) // unreachable

@@ -1,0 +1,5 @@
+{$CLEO .cs}
+
+// Fixture for Cleo/DispatcherErrors test. 
+// CLEO suspends it when it tries to execute the word at the end of the code.
+nop

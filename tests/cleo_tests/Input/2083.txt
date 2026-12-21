@@ -12,6 +12,7 @@ function tests
     after_each(@cleanup)
     it("should simulate key press", test1)
     it("should ignore key press when game window is inactive", test2)
+    it("should suspend on invalid key code", test3_invalid_key)
     return
     
     
@@ -72,6 +73,10 @@ function tests
 
         assert_false(isDown)
     end
+
+    function test3_invalid_key
+        assert_suspend_msg(@suspend_invalid_key, "Invalid key code (256) used")
+    end
 end
 
 
@@ -81,3 +86,7 @@ function StrokeKey(keyCode: int)
     emulate_key_release {keyCode} keyCode
     wait {time} 0
 end
+
+:suspend_invalid_key
+emulate_key_press {keyCode} 256
+assert(false) // unreachable

@@ -1,0 +1,87 @@
+{$CLEO .s}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name 'Limits'
+test("DebugUtils script execution limits", tests)
+terminate_this_custom_script
+
+const LIMIT_BUFFER_SIZE = 0x10000000 // 256 MB
+
+
+function tests
+    it_cs5("should suspend a script exceeding the command-per-frame limit", test1_command_limit)
+    it_cs5("should suspend a script exceeding the execution-time limit", test2_time_limit)
+    return
+
+
+    function test1_command_limit
+        assert_suspend_msg(@busy_loop, "Potential infinite loop detected!")
+    end
+
+    function test2_time_limit
+        int memBlock = allocate_memory {size} LIMIT_BUFFER_SIZE
+        assert_neq(memBlock, 0)
+        int sharedPtr = get_label_pointer @time_limit_memBlock
+        write_memory_with_offset {address} sharedPtr {offset} 0 {size} 4 {value} memBlock
+
+        int lineCounter = CreateLineCounter("Potential lag detected!")
+        int worker = 0
+        if worker = CreateCustomScriptFromLabel(@slow_loop)
+        then
+            int frames = 0
+            while is_script_running worker
+                wait {time} 0
+                frames++
+                if frames > 200
+                then
+                    assert(false)
+                end
+            end
+            wait {time} 0
+
+            CLEO_IsValidScriptPtr(worker)
+            assert_result_true()
+            CLEO_IsScriptRunning(worker)
+            assert_result_false()
+            assert_line_added(lineCounter)
+
+            terminate_script {address} worker
+            wait {time} 0
+        else
+            assert(false)
+        end
+        free_memory {address} memBlock
+    end
+end
+
+
+:busy_loop
+// minimal non-yielding loop: one `jump` opcode per iteration, so the
+// 2,000,000 command limit is reached long before the 5 second time limit
+jump @busy_loop
+
+
+:slow_loop
+// expensive non-yielding loop for the time limit: each iteration does eight
+// full-buffer memsets plus the jump, so the loop burns >5 seconds of CPU time
+// before reaching 1000 commands (the next time-limit check).
+int 0@
+int 1@
+0@ = get_label_pointer @time_limit_memBlock
+1@ = read_memory_with_offset {address} 0@ {offset} 0 {size} 4
+:slow_loop_fill
+write_memory {address} 1@ {size} LIMIT_BUFFER_SIZE {value} 0 {vp} false
+write_memory {address} 1@ {size} LIMIT_BUFFER_SIZE {value} 0 {vp} false
+write_memory {address} 1@ {size} LIMIT_BUFFER_SIZE {value} 0 {vp} false
+write_memory {address} 1@ {size} LIMIT_BUFFER_SIZE {value} 0 {vp} false
+write_memory {address} 1@ {size} LIMIT_BUFFER_SIZE {value} 0 {vp} false
+write_memory {address} 1@ {size} LIMIT_BUFFER_SIZE {value} 0 {vp} false
+write_memory {address} 1@ {size} LIMIT_BUFFER_SIZE {value} 0 {vp} false
+write_memory {address} 1@ {size} LIMIT_BUFFER_SIZE {value} 0 {vp} false
+jump @slow_loop_fill
+
+
+:time_limit_memBlock
+hex
+    00(4)
+end

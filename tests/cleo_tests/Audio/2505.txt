@@ -1,0 +1,57 @@
+{$CLEO .s}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '2505'
+test("2505 (set_audio_stream_speed_with_transition)", tests)
+terminate_this_custom_script
+
+const Test_File = "cleo:\cleo_tests\Audio\Ding.mp3"
+
+function tests
+    int stream
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should set speed instantly with zero transition time", test1)
+    it("should clamp negative speed to zero", test2)
+    it("should transition speed over time", test3)
+    return
+
+    :setup
+        stream = load_audio_stream Test_File
+        assert_result_true()
+    return
+
+    :cleanup
+        remove_audio_stream stream
+        stream = -1
+    return
+
+    function test1(stream: int)
+        float speed = 0.0
+
+        set_audio_stream_speed_with_transition stream {speed} 0.5 {timeMs} 0
+        speed = get_audio_stream_speed stream
+        assert_eqf(speed, 0.5)
+    end
+
+    function test2(stream: int)
+        float speed = 0.0
+
+        set_audio_stream_speed_with_transition stream {speed} -2.0 {timeMs} 0
+        speed = get_audio_stream_speed stream
+        assert_eqf(speed, 0.0)
+    end
+
+    function test3(stream: int)
+        float speed = 0.0
+
+        set_audio_stream_speed_with_transition stream {speed} 2.0 {timeMs} 200
+        speed = get_audio_stream_speed stream
+        assert_eqf(speed, 1.0) // not applied immediately
+
+        wait {time} 400
+        speed = get_audio_stream_speed stream
+        assert_rangef(speed, 1.999, 2.001)
+    end
+end

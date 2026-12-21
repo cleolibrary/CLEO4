@@ -16,6 +16,7 @@ function tests
     after_each(@cleanup)
 
     it("should find entities", test1)
+    it("should suspend on invalid character handle", test2_invalid_ped)
     return
     
     
@@ -100,7 +101,17 @@ function tests
         assert_eq(foundCar, -1)
         assert_eq(foundPed, -1)
     end
+
+    function test2_invalid_ped
+        assert_suspend_msg(@suspend_invalid_ped_handle, "Invalid character handle '0x7FFFFFFF' input argument")
+    end
 end
+
+:suspend_invalid_ped_handle
+int 0@
+int 1@
+0@, 1@ = store_closest_entities {char} 0x7FFFFFFF
+assert(false) // unreachable
 
 
 function SpawnCar(modelIdx: int): int

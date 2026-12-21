@@ -36,6 +36,7 @@ function tests
     it_cs4("should read line including line feed (\\n)", test7_cs4)
     it_cs5("should read line excluding line feed (\\r\\n)", test8_cs5)
     it_cs4("should read line including line feed (\\r\\n)", test8_cs4)
+    it("should suspend on a negative size", test9_negative_size)
 
     return
     
@@ -149,4 +150,22 @@ function tests
         assert_eqs(2@s, 10@v)
         assert_eq(4@, 0xCCCCCCCC)
     end
+
+    function test9_negative_size
+        10@ = get_label_pointer @handle_slot
+        write_memory_with_offset {address} 10@ {offset} 0 {size} 4 {value} 0@
+        assert_suspend_msg(@suspend_negative_size, "Invalid size argument (-1)")
+    end
 end
+
+:handle_slot
+hex
+    00(4)
+end
+
+:suspend_negative_size
+int 0@
+0@ = get_label_pointer @handle_slot
+0@ = read_memory_with_offset {address} 0@ {offset} 0 {size} 4
+read_string_from_file {self} 0@ {storeTo} 2@s {maxLength} -1
+assert(false) // unreachable

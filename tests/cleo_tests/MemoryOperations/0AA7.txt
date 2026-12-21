@@ -9,6 +9,7 @@ terminate_this_custom_script
 function tests
     it_cs5("should call function with return and set condition result", test1_cs5)
     it_cs4("should call function with return and don't set condition result", test1_cs4)
+    it("should suspend on an invalid returned string pointer", test2_invalid_string_pointer)
     return
 
 
@@ -58,6 +59,21 @@ function tests
         result = call_function_return {address} funcPtr {numArgs} 1 {pop} 1 {args} 1
         assert_result_true()
     end
+
+    function test2_invalid_string_pointer
+        assert_suspend_msg(@suspend_invalid_string_pointer, "Invalid '0x2468' source pointer of output string argument")
+    end
+end
+
+:suspend_invalid_string_pointer
+int funcPtr = get_label_pointer @return_low_pointer
+0@s = call_function_return {address} funcPtr {numArgs} 1 {pop} 0 {args} 0
+assert(false) // unreachable
+
+:return_low_pointer
+hex
+    B8 68 24 00 00        // mov eax, 0x2468
+    C2 04 00              // retn 4
 end
 
 

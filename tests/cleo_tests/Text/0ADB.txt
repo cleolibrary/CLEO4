@@ -8,6 +8,8 @@ terminate_this_custom_script
 function tests
     it("should return vehicle model name", test1)
     it("should store vehicle name in static buffer", test2)
+    it("should suspend when the output argument is not a string variable", test3_not_string_output)
+    it("should suspend when the output pointer is invalid", test4_invalid_output_pointer)
 
     return
 
@@ -20,4 +22,26 @@ function tests
         get_name_of_vehicle_model 400 0xC16F98
         assert_eqs(0xC16F98, "LANDSTK")
     end
+
+    function test3_not_string_output
+        assert_suspend_msg(@suspend_not_string_output, "expected to be variable string, got string")
+    end
+
+    function test4_invalid_output_pointer
+        assert_suspend_msg(@suspend_invalid_output_pointer, "Invalid '0x3456' pointer of output string argument")
+    end
 end
+
+:suspend_not_string_output
+// 0ADB (get_name_of_vehicle_model 400) with a DT_TEXTLABEL output parameter
+hex
+    DB 0A 01 90 01 00 00 09 62 61 64 00 00 00 00 00
+end
+assert(false) // unreachable
+
+:suspend_invalid_output_pointer
+// 0ADB (get_name_of_vehicle_model 400) with a DT_DWORD output parameter 0x3456
+hex
+    DB 0A 01 90 01 00 00 01 56 34 00 00
+end
+assert(false) // unreachable

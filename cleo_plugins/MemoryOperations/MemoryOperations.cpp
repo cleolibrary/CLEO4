@@ -279,6 +279,11 @@ class MemoryOperations
             SUSPEND("Provided more (%d) than supported (%d) arguments", inputArgCount, Max_Args);
         }
 
+        if (numArg > (int)Max_Args)
+        {
+            SUSPEND("Declared more (%d) than supported (%d) arguments", numArg, (int)Max_Args);
+        }
+
         if (numArg != inputArgCount)
         {
             // CLEO4 ignored param count mismatch (by providing zeros for missing)
@@ -286,6 +291,7 @@ class MemoryOperations
         }
 
         static SCRIPT_VAR arguments[Max_Args] = {0};
+        memset(arguments, 0, sizeof(arguments)); // zero missing arguments
 
         constexpr size_t Max_Text_Params = 5;
         static char textParams[Max_Text_Params][MAX_STR_LEN];

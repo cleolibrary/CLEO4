@@ -12,6 +12,7 @@ function tests
     before_each(@setup)
     after_each(@cleanup)
     it("should return char player is targeting", test1)
+    it("should suspend on invalid player id", test2_invalid_player)
     return
     
     
@@ -85,7 +86,16 @@ function tests
         assert_result_true()
         assert_eq(targeted, pedHandle)
     end
+
+    function test2_invalid_player
+        assert_suspend_msg(@suspend_invalid_player_id, "Invalid player id '0x2' input argument")
+    end
 end
+
+:suspend_invalid_player_id
+int 0@
+0@ = get_char_player_is_targeting {player} 2
+assert(false) // unreachable
 
 
 function SpawnPed(modelIdx: int): int

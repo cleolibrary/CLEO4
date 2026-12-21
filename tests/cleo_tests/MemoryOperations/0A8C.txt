@@ -16,6 +16,8 @@ function tests
     it("should write 5 bytes", test6)
     it("should write 7 bytes", test7)
     it("should write float", test8)
+    it("should suspend on a string source size greater than supported", test9_string_size_limit)
+    it("should suspend on a negative write size", test10_negative_size)
     return
 
     :before
@@ -82,4 +84,19 @@ function tests
         assert_eq(3@, 0xeeeeeeee)
     end
 
+    function test9_string_size_limit
+        assert_suspend_msg(@suspend_string_size, "Size argument (256) greater than supported (255)")
+    end
+
+    function test10_negative_size
+        assert_suspend_msg(@suspend_negative_size, "Invalid '-1' size argument")
+    end
 end
+
+:suspend_string_size
+write_memory {address} 0x7FFFFFFF {size} 256 {value} "test" {vp} false
+assert(false) // unreachable
+
+:suspend_negative_size
+write_memory {address} 0x7FFFFFFF {size} -1 {value} 0x11223344 {vp} false
+assert(false) // unreachable

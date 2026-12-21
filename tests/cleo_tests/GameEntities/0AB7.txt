@@ -10,6 +10,7 @@ const MODEL_BUS = 431
 
 function tests
     it("should get car gear count", test1)
+    it("should suspend on invalid vehicle handle", test2_invalid_vehicle)
     return
     
     function test1()
@@ -29,7 +30,16 @@ function tests
         assert_eq(count, 4)
         delete_car carHandle
     end
+
+    function test2_invalid_vehicle
+        assert_suspend_msg(@suspend_invalid_vehicle_handle, "Invalid vehicle handle '0x7FFFFFFF' input argument")
+    end
 end
+
+:suspend_invalid_vehicle_handle
+int 0@
+0@ = get_car_number_of_gears {car} 0x7FFFFFFF
+assert(false) // unreachable
 
 
 function SpawnCar(modelIdx: int): int

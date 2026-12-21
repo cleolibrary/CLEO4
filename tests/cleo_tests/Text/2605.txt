@@ -1,0 +1,65 @@
+{$CLEO .s}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '2605'
+test("2605 (display_text_formatted)", tests)
+terminate_this_custom_script
+
+const INTRO_TEXT_COUNT = 0xA44B68
+const INTRO_TEXT_LINES = 0xA913E8
+const INTRO_TEXT_SIZE  = 0x44
+const OFFSET_X         = 0x2C
+const OFFSET_Y         = 0x30
+const OFFSET_LABEL     = 0x34
+
+function tests
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should display formatted text at the given position", test1)
+    it("should not add text when the limit is reached", test2_limit)
+    return
+
+    :setup
+        clear_prints
+        write_memory {address} INTRO_TEXT_COUNT {size} 2 {value} 0 {vp} false
+    return
+
+    :cleanup
+        clear_prints
+        write_memory {address} INTRO_TEXT_COUNT {size} 2 {value} 0 {vp} false
+    return
+
+    function test1
+        display_text_formatted {offsetLeft} 100.5 {offsetTop} 200.25 {format} "Text %s %d" {args} "TXT" 42
+
+        int count = read_memory {address} INTRO_TEXT_COUNT {size} 2 {vp} false
+        assert_eq(count, 1)
+
+        int xBits = read_memory_with_offset {address} INTRO_TEXT_LINES {offset} OFFSET_X {size} 4
+        int yBits = read_memory_with_offset {address} INTRO_TEXT_LINES {offset} OFFSET_Y {size} 4
+        assert_eq(xBits, 0x42C90000) // 100.5
+        assert_eq(yBits, 0x43484000) // 200.25
+
+        int labelAddr = INTRO_TEXT_LINES + OFFSET_LABEL
+        int labelWord0 = read_memory {address} labelAddr {size} 4 {vp} false
+        int labelWord1 = read_memory_with_offset {address} labelAddr {offset} 4 {size} 4
+
+        longString labelBuf
+        int labelBufPtr = get_var_pointer labelBuf
+        write_memory {address} labelBufPtr {size} 4 {value} labelWord0 {vp} false
+        write_memory_with_offset {address} labelBufPtr {offset} 4 {size} 4 {value} labelWord1
+
+        int fetched = get_text_label_string {key} labelBuf
+        assert_eqs(fetched, "Text TXT 42")
+    end
+
+    function test2_limit
+        write_memory {address} INTRO_TEXT_COUNT {size} 2 {value} 0x60 {vp} false
+
+        display_text_formatted {offsetLeft} 10.0 {offsetTop} 20.0 {format} "Over limit" {args}
+
+        int count = read_memory {address} INTRO_TEXT_COUNT {size} 2 {vp} false
+        assert_eq(count, 0x60)
+    end
+end

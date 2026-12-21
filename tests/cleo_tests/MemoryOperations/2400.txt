@@ -19,6 +19,9 @@ function tests
     it("should copy 7 bytes", test8)
     it("should copy 8 bytes", test9)
     it("should copy overlapping memory", test10)
+    it("should suspend on an invalid source pointer argument", test11_invalid_src_ptr)
+    it("should suspend on an invalid destination pointer argument", test12_invalid_dest_ptr)
+    it("should suspend on a negative size", test13_negative_size)
     
     return
     
@@ -146,4 +149,30 @@ function tests
 
         assert_eqs(str, "test str string")
     end
+
+    function test11_invalid_src_ptr
+        assert_suspend_msg(@suspend_invalid_src_ptr, "Invalid pointer '0x10000' input argument")
+    end
+
+    function test12_invalid_dest_ptr
+        assert_suspend_msg(@suspend_invalid_dest_ptr, "Invalid pointer '0x789A' input argument")
+    end
+
+    function test13_negative_size
+        assert_suspend_msg(@suspend_negative_size, "Invalid '-1' size argument")
+    end
 end
+
+:suspend_invalid_src_ptr
+copy_memory {src} 0x10000 {dest} 0x10001 {size} 0
+assert(false) // unreachable
+
+:suspend_invalid_dest_ptr
+int 10@
+10@ = get_var_pointer 10@
+copy_memory {src} 10@ {dest} 0x789A {size} 0
+assert(false) // unreachable
+
+:suspend_negative_size
+copy_memory {src} 0x400000 {dest} 0x400100 {size} -1
+assert(false) // unreachable

@@ -10,6 +10,7 @@ const Test_File = "root:\cleo.asi"
 
 function tests
     it("should return the size of an existing file", test1)
+    it("should suspend on an invalid file handle", test2_invalid_handle)
     return
 
 
@@ -22,4 +23,13 @@ function tests
 
         close_file fh
     end
+
+    function test2_invalid_handle
+        assert_suspend_msg(@suspend_invalid_handle, "Invalid or already closed '0xDEADBEEF' file handle param")
+    end
 end
+
+:suspend_invalid_handle
+int 0@
+0@ = get_file_size {self} 0xDEADBEEF
+assert(false) // unreachable

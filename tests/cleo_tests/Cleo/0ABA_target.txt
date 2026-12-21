@@ -1,0 +1,7 @@
+{$CLEO .cs}
+
+script_name 'ABATGT'
+
+:loop
+wait {time} 0
+jump @loop

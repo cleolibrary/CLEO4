@@ -9,6 +9,9 @@ terminate_this_custom_script
 function tests
 
     it("should load and free library", test1)
+    it_cs5_strict("should suspend on an invalid library pointer in strict mode", test2_invalid_strict)
+    it_cs5_nonstrict("should ignore an invalid library pointer in non-strict mode", test2_invalid_ignored)
+    it_cs4("should ignore an invalid library pointer in CS4 mode", test2_invalid_ignored)
     return
     
     function test1
@@ -27,4 +30,17 @@ function tests
         free_dynamic_library lib
         free_dynamic_library lib2
     end
+
+    function test2_invalid_strict
+        assert_suspend_msg(@suspend_invalid_library, "Invalid '0xDEADBEEF' library pointer param")
+    end
+
+    function test2_invalid_ignored
+        free_dynamic_library {library} 0xDEADBEEF
+        assert(true)
+    end
 end
+
+:suspend_invalid_library
+free_dynamic_library {library} 0xDEADBEEF
+assert(false) // unreachable

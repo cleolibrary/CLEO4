@@ -26,6 +26,7 @@ function tests
     it_cs4("should display message starting with ~z~ with subtitles off", test9_cs4)
     it("should not display message when game queue is full", test10_queue_full)
     it_cs5("should dedup brief messages in loop", test11_dedup_loop_cs5)
+    it("should suspend on an invalid formatted string", test12_invalid_format)
     return
 
     :cleanup
@@ -268,7 +269,16 @@ function tests
         print_formatted {format} "x=%s" {time} 1000 {args} 3.5
         assert_line_added(lineCounter)
     end
+
+    function test12_invalid_format
+        assert_suspend_msg(@suspend_invalid_format, "Invalid formatted string")
+        clear_prints
+    end
 end
+
+:suspend_invalid_format
+print_formatted {format} "%q" {time} 0
+assert(false) // unreachable
 
 {$INCLUDE_ONCE helpers.inc}
 

@@ -9,6 +9,7 @@ terminate_this_custom_script
 function tests
     it("should pick single random int", test1)
     it("should pick random ints", test2)
+    it("should suspend on insufficient arguments", test3_insufficient_args)
     return
     
     function test1
@@ -46,4 +47,12 @@ function tests
         assert_range(cCount, 50, 150) // expected value: 100
         assert_eq(dCount, 0)
     end
+
+    function test3_insufficient_args
+        assert_suspend_msg(@suspend_insufficient_args, "Insufficient number of arguments")
+    end
 end
+
+:suspend_insufficient_args
+pick_random_int {values} 42
+assert(false) // unreachable

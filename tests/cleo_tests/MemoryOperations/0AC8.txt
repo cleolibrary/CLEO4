@@ -14,6 +14,7 @@ function tests
     it("should allocate zero sized block", test2)
     it("should point to zero-filled mem in CLEO5", test3)
     it("should manage leftover memory allocations", test4)
+    it("should suspend on a negative size", test5_negative_size)
     return
 
     function test1
@@ -49,5 +50,12 @@ function tests
         free_memory {address} 0@
     return
 
-
+    function test5_negative_size
+        assert_suspend_msg(@suspend_negative_size, "Invalid '-1' size argument")
+    end
 end
+
+:suspend_negative_size
+int 0@
+0@ = allocate_memory {size} -1
+assert(false) // unreachable

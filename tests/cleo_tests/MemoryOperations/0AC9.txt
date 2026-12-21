@@ -8,6 +8,9 @@ terminate_this_custom_script
 function tests
 
     it("should free allocated memory", test1)
+    it_cs5_strict("should suspend on an invalid pointer in strict mode", test2_invalid_strict)
+    it_cs5_nonstrict("should ignore an invalid pointer in non-strict mode", test2_invalid_ignored)
+    it_cs4("should ignore an invalid pointer in CS4 mode", test2_invalid_ignored)
     return
     
     function test1
@@ -18,4 +21,25 @@ function tests
         // not much to check within script. Did not crashed the game or printed error, so perhaps ok
         assert(true)
     end
+
+    function test2_invalid_strict
+        assert_suspend_msg(@suspend_unknown_pointer, "Invalid '0xDEADBEEF' pointer param to unknown or already freed memory")
+        assert_suspend_msg(@suspend_already_freed, "pointer param to unknown or already freed memory")
+    end
+
+    function test2_invalid_ignored
+        free_memory {address} 0xDEADBEEF
+        assert(true)
+    end
 end
+
+:suspend_unknown_pointer
+free_memory {address} 0xDEADBEEF
+assert(false) // unreachable
+
+:suspend_already_freed
+int 0@
+0@ = allocate_memory {size} 4
+free_memory {address} 0@
+free_memory {address} 0@
+assert(false) // unreachable

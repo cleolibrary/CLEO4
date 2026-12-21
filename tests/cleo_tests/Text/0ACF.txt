@@ -1,0 +1,66 @@
+{$CLEO .s}
+{$INCLUDE_ONCE ../cleo_tester.inc}
+
+script_name '0ACF'
+test("0ACF (print_big_formatted)", tests)
+terminate_this_custom_script
+
+const BIG_MESSAGES_BASE = 0xC1A970
+const BIG_MESSAGE_TIME_BASE = 0xC1A978
+const BIG_MESSAGE_SIZE  = 0xC0
+
+function tests
+    before_each(@setup)
+    after_each(@cleanup)
+
+    it("should format and display a big message", test1)
+    it("should clamp big message style index", test2_style_clamp)
+    return
+
+    :setup
+        clear_prints
+    return
+
+    :cleanup
+        clear_prints
+    return
+
+    function test1
+        print_big_formatted {format} "Big %s %d %.1f" {time} 1000 {style} 1 {args} "ACF" 7 2.5
+        int marker = 0x1234
+        assert_eq(marker, 0x1234)
+
+        int messagePtr = get_big_message_text(0)
+        assert_ptr(messagePtr)
+        is_text_equal {text} messagePtr {another} "Big ACF 7 2.5" {ignoreCase} false
+        assert_result_true()
+        int duration = get_big_message_time(0)
+        assert_eq(duration, 1000)
+    end
+
+    function test2_style_clamp
+        print_big_formatted {format} "Low style" {time} 100 {style} 0 {args}
+        int lowPtr = get_big_message_text(0)
+        assert_ptr(lowPtr)
+        is_text_equal {text} lowPtr {another} "Low style" {ignoreCase} false
+        assert_result_true()
+
+        print_big_formatted {format} "High style" {time} 100 {style} 99 {args}
+        int highPtr = get_big_message_text(6)
+        assert_ptr(highPtr)
+        is_text_equal {text} highPtr {another} "High style" {ignoreCase} false
+        assert_result_true()
+    end
+end
+
+function get_big_message_text(styleIdx: int): int
+    int offset = styleIdx * BIG_MESSAGE_SIZE
+    int ptr = read_memory_with_offset {address} BIG_MESSAGES_BASE {offset} offset {size} 4
+    return ptr
+end
+
+function get_big_message_time(styleIdx: int): int
+    int offset = styleIdx * BIG_MESSAGE_SIZE
+    int duration = read_memory_with_offset {address} BIG_MESSAGE_TIME_BASE {offset} offset {size} 4
+    return duration
+end
